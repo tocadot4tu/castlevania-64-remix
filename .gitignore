@@ -1,0 +1,15 @@
+# nunca publicar a ROM, o executavel com ela dentro, saves ou texturas
+*.z64
+*.n64
+*.v64
+*.rom
+*.mpk
+*.hts
+*.htc
+CV64_Recomp.exe
+*.dll
+*.log
+modding/out/
+restore_points/
+github/
+assets/cache/

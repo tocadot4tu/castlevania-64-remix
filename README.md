@@ -1,0 +1,161 @@
+# Castlevania 64 REMIX
+
+Melhorias para jogar o Castlevania de Nintendo 64 no PC como um jogo atual: câmera livre, mira moderna, especiais, minimapa, widescreen de verdade, 60 quadros por segundo e tudo em português.
+
+Projeto de fã, gratuito, feito por **Toca do Tatu** ([@Toca_Tatu](https://www.youtube.com/@Toca_Tatu)) em cima do [CV64 Recomp](https://github.com/spacefarergames/CV64-Recomp), da **Spacefarer Retro Remasters**.
+
+> **A ROM não está aqui e não será fornecida.** Você precisa da sua, tirada do seu próprio cartucho.
+
+**Nesta página:** [Instalação](#instalação) · [Problemas comuns](#problemas-comuns) · [Melhorias](#melhorias) · [Controles](#controles) · [Compilar](#compilar) · [Créditos](#créditos-e-licença)
+
+## Instalação
+
+### O que você precisa
+
+- Windows 10 ou 11, de 64 bits
+- Placa de vídeo com OpenGL (NVIDIA, AMD ou Intel), com o driver atualizado
+- A sua ROM do Castlevania de Nintendo 64: **americana, versão 1.0**, sem modificações, em `.z64`, `.n64` ou `.v64`
+- Opcional: o pacote de texturas HD (passo 5)
+
+Não precisa instalar mais nada: emulador e bibliotecas já vêm no pacote.
+
+### Passo a passo
+
+1. **Baixe o instalador.** Em **Releases**, à direita desta página, baixe o `Castlevania64_REMIX_Instalador.exe`.
+2. **Abra o arquivo.** Ele não tem assinatura digital, então o Windows pode mostrar uma tela azul de aviso. Clique em **Mais informações** e depois em **Executar assim mesmo**.
+3. **Escolha a sua ROM.** Clique em **Procurar** no campo da ROM. Se ela estiver em um `.zip`, extraia antes. O instalador confere o arquivo e avisa se for outra versão, outro jogo ou uma ROM alterada.
+4. **Escolha a pasta.** Qualquer uma, menos `Arquivos de Programas` e `Windows`, porque o jogo grava configurações na própria pasta. Ela precisa de 150 MB livres, ou 750 MB com as texturas HD.
+5. **Texturas HD (opcional).** Se você já tem o CV64 Recomp **1.1** da Spacefarer, aponte o `.zip` dele ou o arquivo `CASTLEVANIA_HIRESTEXTURES.hts`. Se não tem, deixe vazio: o jogo funciona com as texturas originais.
+6. **Clique em Instalar** (marque o atalho na área de trabalho, se quiser) e espere aparecer **Pronto!**
+7. **Jogue** pelo atalho ou pelo `Castlevania64_Launcher.exe`, na pasta do jogo. No launcher você ajusta vídeo, câmera, controles e o resto antes de clicar em **Jogar**.
+
+### Atualizar
+
+Baixe o instalador novo e instale na **mesma pasta**. Suas configurações e seu progresso são mantidos.
+
+### Remover
+
+Abra o `Desinstalar.exe`, na pasta do jogo. Ele tira só o que foi instalado. O progresso salvo não é apagado: fica em `%APPDATA%\Mupen64Plus\save`.
+
+### Problemas comuns
+
+| O que aconteceu | O que fazer |
+|---|---|
+| "É Castlevania, mas de outra versão ou com alteração" | A ROM precisa ser a americana 1.0. Em `.z64`, o SHA-1 é `989a28782ed6b0bc489a1bbbd7bec355d8f2707e` |
+| "Este arquivo não é a ROM certa: ela tem 12 MB" | Provavelmente ainda está compactada. Extraia o `.zip` e tente de novo |
+| O instalador pede para fechar o jogo | Feche o jogo e o launcher que estão abertos nessa pasta |
+| O jogo não abre ou a tela fica preta | Atualize o driver da placa de vídeo |
+| O jogo está pesado | No launcher, diminua a resolução interna e a suavização, que são o que mais pesa na placa |
+
+## Melhorias
+
+### Câmera
+- **Câmera 3D livre**, controlada pelo mouse ou pelo analógico direito.
+- **As câmeras originais continuam lá** (Normal, Ação e Batalha): troque a qualquer momento com as teclas 1 a 4, útil em trechos de plataforma.
+- No estilo 3D livre, o jogo ainda assume a câmera em certas salas e plataformas, para não atrapalhar os pulos.
+
+### Combate
+- **Mira precisa, sobre o ombro**, com retículo e troca de lado.
+- **Trava no inimigo**, com alvo novo na tela, troca de alvo pela roda do mouse e passagem opcional para o próximo inimigo.
+- **Esquiva** durante a mira.
+- **Especial do Reinhardt:** uma cruz de fogo que derruba os inimigos comuns de uma vez.
+- **Especial da Carrie:** ela levita, junta a energia em volta do corpo e explode em luz.
+- **Barra de especial** que enche ao derrotar inimigos. Contra chefes, o dano é alto, mas não resolve a luta sozinho.
+- **Carrie renovada:** tiros que buscam o alvo e ataque mais fácil de usar em movimento.
+- **Armas secundárias à mão:** as que você encontrar podem ser trocadas com uma tecla. Se preferir, dá para voltar à regra original, uma por vez.
+
+### Movimento
+- **Corrida rápida**, com a postura do personagem inclinada para a frente.
+- **Andar devagar sem cair:** o personagem para na beirada das plataformas.
+
+### Imagem
+- **Widescreen de verdade:** mostra mais cenário dos lados, em vez de esticar a imagem 4:3.
+- **60 quadros por segundo**, com uma imagem intermediária entre os quadros do jogo.
+- **Modelos mais redondos**, com luz e contorno.
+- **Cabelos refeitos** do Reinhardt e da Carrie (pede o pacote HD).
+- **Letras em alta definição** no lugar das borradas.
+- Resolução interna, suavização, filtros e texturas HD ajustáveis no launcher.
+
+### Tela e orientação
+- **Barra de vida e especial nova**, com vida do chefe centralizada.
+- **Minimapa** com guia do próximo objetivo, incluindo a ordem das alavancas. Pode ser desligado.
+- **Tutorial curto** em jogo novo, com cada aviso na hora em que ele é útil.
+- Tamanho da HUD ajustável.
+
+### Português
+- Falas, placas, itens e menus em **português do Brasil**, com opção de voltar ao inglês original.
+
+### Controles e menus
+- **Teclado e mouse ou controle**, com troca automática conforme o que você usa.
+- Controle reconhecido ao conectar, e os botões certos aparecem na tela.
+- Menus com mouse e opção de **sair do jogo**.
+- **Pular cenas** quando quiser.
+
+### Desempenho e correções
+- Menos lentidão nas cenas pesadas do N64.
+- Som refeito para reduzir estalos e engasgos.
+- Correção de travamentos e falhas ao fechar o jogo e trocar de fase.
+
+### Launcher
+- Vídeo, som, câmera, controles, minimapa, idioma e cheats em um só lugar, com as configurações salvas entre uma partida e outra.
+
+## Controles
+
+### Teclado e mouse
+
+| Tecla | Ação |
+|---|---|
+| W A S D | andar |
+| Shift | correr mais rápido |
+| Ctrl esquerdo | andar devagar, sem cair |
+| Espaço | pular; esquivar durante a mira |
+| C | abaixar e deslizar |
+| Botão esquerdo | atacar |
+| Botão direito | mira precisa, sobre o ombro |
+| Botão do meio | trocar o lado da mira |
+| Q | travar no inimigo e soltar |
+| Roda do mouse | trocar de alvo |
+| E | pegar item |
+| Tab | trocar a arma secundária |
+| G | especial, com a barra cheia e o personagem parado |
+| 1 | câmera 3D livre |
+| 2, 3, 4 | câmeras originais: Normal, Ação e Batalha |
+| M | ligar e desligar o minimapa |
+| Enter | inventário; pular cena |
+| Esc | voltar, nos menus |
+| Alt+Enter | tela cheia |
+
+### Controle
+
+| PlayStation / Xbox | Ação |
+|---|---|
+| Analógico esquerdo | andar; inclinado pouco, anda devagar |
+| L3 | correr |
+| X / A | pular |
+| Círculo / B | abaixar e deslizar; voltar, nos menus |
+| Triângulo / Y | pegar itens e usar |
+| R1 / RB | travar no inimigo |
+| L2 / LT | mira precisa |
+| R2 / RT | atirar, com a mira |
+| L3 + R3 | especial, com o personagem parado |
+| Touchpad / View | trocar a câmera |
+
+## Compilar
+
+Só para quem quer mexer no código. Precisa do Visual Studio Build Tools (C++ x64) e, na pasta do projeto, de uma instalação do jogo.
+
+```
+modding\build.bat
+modding\install.bat
+```
+
+Detalhes de cada mod em [modding/README.md](modding/README.md). O `modding\instalador\montar.py` gera o instalador, com a ROM retirada do executável e a conferência de que nenhum pedaço dela ficou no pacote.
+
+## Créditos e licença
+
+- Base do projeto: [Spacefarer Retro Remasters](https://github.com/spacefarergames/CV64-Recomp) (CV64 Recomp)
+- Melhorias: Toca do Tatu
+- Emulação: [Rosalie's Mupen GUI](https://github.com/Rosalie241/RMG), Mupen64Plus e GLideN64
+- Pesquisa do jogo: [decompilação do CV64](https://github.com/k64ret/cv64)
+
+Código sob a [GPL-3.0](LICENSE). Castlevania é marca da Konami; este projeto não tem ligação com a Konami nem com a Nintendo.
