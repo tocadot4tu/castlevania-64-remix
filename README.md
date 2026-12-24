@@ -35,17 +35,16 @@ Não precisa conferir esses números à mão: o instalador verifica a ROM e avis
 - Windows 10 ou 11, de 64 bits
 - Placa de vídeo com OpenGL (NVIDIA, AMD ou Intel), com o driver atualizado
 - A sua ROM: [**Castlevania (USA), versão 1.0**](#qual-rom-usar), sem modificações
-- Opcional: o pacote de texturas HD (passo 5)
 
 Não precisa instalar mais nada: emulador e bibliotecas já vêm no pacote.
 
 ### Passo a passo
 
-1. **Baixe o instalador.** Em **Releases**, à direita desta página, baixe o `Castlevania64_REMIX_Instalador.exe`.
+1. **Baixe o instalador.** Em **Releases**, à direita desta página, baixe o `Castlevania64_REMIX.zip` (cerca de 580 MB, com as texturas HD) e **extraia o arquivo inteiro** para uma pasta. Depois abra o `Instalar.exe`, que precisa ficar ao lado do `Dados.zip`.
 2. **Abra o arquivo.** Ele não tem assinatura digital, então o Windows pode mostrar uma tela azul de aviso. Clique em **Mais informações** e depois em **Executar assim mesmo**.
 3. **Escolha a sua ROM.** Clique em **Procurar** no campo da ROM. Se ela estiver em um `.zip`, extraia antes. O instalador confere o arquivo e avisa se for outra versão, outro jogo ou uma ROM alterada.
-4. **Escolha a pasta.** Qualquer uma, menos `Arquivos de Programas` e `Windows`, porque o jogo grava configurações na própria pasta. Ela precisa de 150 MB livres, ou 750 MB com as texturas HD.
-5. **Texturas HD (opcional).** Se você já tem o CV64 Recomp **1.1** da Spacefarer, aponte o `.zip` dele ou o arquivo `CASTLEVANIA_HIRESTEXTURES.hts`. Se não tem, deixe vazio: o jogo funciona com as texturas originais.
+4. **Escolha a pasta.** Qualquer uma, menos `Arquivos de Programas` e `Windows`, porque o jogo grava configurações na própria pasta. Ela precisa de 750 MB livres.
+5. **Texturas HD.** Já vêm no instalador e são copiadas junto. São as do CV64 Recomp 1.1 da Spacefarer; dá para desligar no launcher.
 6. **Clique em Instalar** (marque o atalho na área de trabalho, se quiser) e espere aparecer **Pronto!**
 7. **Jogue** pelo atalho ou pelo `Castlevania64_Launcher.exe`, na pasta do jogo. No launcher você ajusta vídeo, câmera, controles e o resto antes de clicar em **Jogar**.
 
@@ -147,18 +146,26 @@ Abra o `Desinstalar.exe`, na pasta do jogo. Ele tira só o que foi instalado. O 
 
 ### Controle
 
-| PlayStation / Xbox | Ação |
-|---|---|
-| Analógico esquerdo | andar; inclinado pouco, anda devagar |
-| L3 | correr |
-| X / A | pular |
-| Círculo / B | abaixar e deslizar; voltar, nos menus |
-| Triângulo / Y | pegar itens e usar |
-| R1 / RB | travar no inimigo |
-| L2 / LT | mira precisa |
-| R2 / RT | atirar, com a mira |
-| L3 + R3 | especial, com o personagem parado |
-| Touchpad / View | trocar a câmera |
+| PlayStation | Xbox | Switch | Ação |
+|---|---|---|---|
+| Analógico esquerdo | igual | igual | andar |
+| Analógico direito | igual | igual | câmera; com um inimigo travado, troca de adversário |
+| X | A | B | pular |
+| Círculo | B | A | abaixar e deslizar |
+| Quadrado | X | Y | pegar e usar; sem nada por perto, ataque curto |
+| Triângulo | Y | X | especial, com a barra cheia e parado |
+| R2 | RT | ZR | atacar |
+| L2 | LT | ZL | mira precisa |
+| R1 | RB | R | arma secundária |
+| L1 | LB | L | andar devagar |
+| L3 | L3 | L3 | correr, andando; mostrar ou esconder o minimapa, parado |
+| R3 | R3 | R3 | travar no inimigo |
+| Direcional ↑ | igual | igual | trocar a arma secundária |
+| Direcional ↓ | igual | igual | trocar a câmera |
+| Direcional ← → | igual | igual | trocar de adversário, com a mira travada |
+| Options | Menu | + | menu do jogo |
+
+Cada ação pode ir para outro botão na página **Controle** do launcher. No jogo, **Opções > Ajustar Botões** mostra os botões ou as teclas que você está usando.
 
 ## Compilar
 

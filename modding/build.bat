@@ -17,6 +17,6 @@ for /d %%M in ("%ROOT%mods\*") do (
     copy /y "%%M\mod.ini" "%OUT%\mods\%%~nxM\mod.ini" >nul
 )
 
-"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:anycpu /codepage:65001 /win32icon:"%ROOT%..\source\Castlevania.ico" /out:"%OUT%\Castlevania64_Launcher.exe" "%ROOT%launcher\launcher.cs" || exit /b 1
+"%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /platform:anycpu /codepage:65001 /win32icon:"%ROOT%..\assets\castlevania64_remix.ico" /out:"%OUT%\Castlevania64_Launcher.exe" "%ROOT%launcher\launcher.cs" || exit /b 1
 
 echo BUILD OK

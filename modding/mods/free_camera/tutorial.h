@@ -25,8 +25,10 @@ static std::wstring TutKey(int k) {
 /* a controller button as the plates show it: "#name" is a picture of icones\\, the rest a key cap. Buttons a b x y by place (bottom, right, left, top) */
 static std::wstring PadCap(const char* b) {
     int s = InputStyle(); if (s < 1 || s > 3) s = 2; static const char* const F[4] = { "", "ps_", "xbox_", "switch_" }; if (!b[1]) { std::string n = std::string("#") + F[s] + b; return L"{" + std::wstring(n.begin(), n.end()) + L"}"; }
-    static const struct { const char* k; const wchar_t* n[3]; } N[] = { { "lt", { L"L2", L"LT", L"ZL" } }, { "rt", { L"R2", L"RT", L"ZR" } }, { "lb", { L"L1", L"LB", L"L" } }, { "rb", { L"R1", L"RB", L"R" } }, { "l3", { L"L3", L"L3", L"L3" } }, { "r3", { L"R3", L"R3", L"R3" } }, { "back", { L"Touchpad", L"View", L"\u2212" } } };
+    static const struct { const char* k; const wchar_t* n[3]; } N[] = { { "lt", { L"L2", L"LT", L"ZL" } }, { "rt", { L"R2", L"RT", L"ZR" } }, { "lb", { L"L1", L"LB", L"L" } }, { "rb", { L"R1", L"RB", L"R" } }, { "l3", { L"L3", L"L3", L"L3" } }, { "r3", { L"R3", L"R3", L"R3" } }, { "back", { L"Touchpad", L"View", L"\u2212" } }, { "up", { L"\u2191", L"\u2191", L"\u2191" } }, { "down", { L"\u2193", L"\u2193", L"\u2193" } }, { "left", { L"\u2190", L"\u2190", L"\u2190" } }, { "right", { L"\u2192", L"\u2192", L"\u2192" } } };
     if (!strcmp(b, "ls")) return mm.pt ? L"{Anal\u00F3gico esq.}" : L"{Left stick}"; for (auto& e : N) if (!strcmp(b, e.k)) return std::wstring(L"{") + e.n[s - 1] + L"}"; return L"{?}"; }
+/* the button the player chose for an action (mods\\host.ini [Pad]); empty when it has none */
+static std::wstring PadAct(const char* act) { static const char* (*f)(const char*) = (const char* (*)(const char*))HostFn("CV64ModHost_PadBind"); const char* b = f ? f(act) : "none"; return strcmp(b, "none") ? PadCap(b) : std::wstring(); }
 struct CapPic { int w, h; unsigned char* px; };
 static const CapPic* CapPicture(const std::wstring& name) { static std::vector<std::pair<std::wstring, CapPic>> all; for (auto& e : all) if (e.first == name) return e.second.px ? &e.second : nullptr;
     char p[MAX_PATH]; GetModuleFileNameA(nullptr, p, MAX_PATH); char* c = strrchr(p, '\\'); if (c) snprintf(c, MAX_PATH - (c - p), "\\mods\\free_camera\\icones\\%s.png", std::string(name.begin(), name.end()).c_str()); CapPic q = {}; if (!LoadPngRGBA(p, &q.w, &q.h, &q.px)) { q.px = nullptr; api->Log("free_camera", "button picture missing: %s", p); } all.push_back({ name, q }); return q.px ? &all.back().second : nullptr; }
@@ -38,28 +40,28 @@ static int TutBind(int i, int def) {
 struct TutStep { LONG need; bool ctx; std::wstring text; };
 static std::vector<TutStep> s_tutSteps;
 static void TutBuild() {
-    auto C = [](const std::wstring& s) { return L"{" + s + L"}"; }; bool p = mm.pt; s_tutSteps.clear(); auto add = [&](LONG n, bool ctx, const std::wstring& t) { TutStep q = { n, ctx, t }; s_tutSteps.push_back(q); };
+    auto C = [](const std::wstring& s) { return L"{" + s + L"}"; }; bool p = mm.pt; s_tutSteps.clear(); auto add = [&](LONG n, bool ctx, const std::wstring& t) { if (t.empty() || t[0] == L' ') return; /* no button for it */ TutStep q = { n, ctx, t }; s_tutSteps.push_back(q); };
     char h[MAX_PATH]; GetModuleFileNameA(nullptr, h, MAX_PATH); { char* s = strrchr(h, '\\'); if (s) strcpy(s, "\\mods\\host.ini"); } int walk = GetPrivateProfileIntA("Keys", "walk_key", VK_LCONTROL, h);
-    bool pad = InputStyle() != 4; auto K = [&](const char* b, int k) { return pad ? PadCap(b) : C(TutKey(k)); };
-    std::wstring aim = K("lt", cfg.aim_button), jump = K("a", TutBind(0, VK_SPACE)), use = K("y", TutBind(9, 'E')), ls = PadCap("ls");
+    bool pad = InputStyle() != 4; auto K = [&](const char* b, int k) { return pad ? PadAct(b) : C(TutKey(k)); };
+    std::wstring aim = K("aim", cfg.aim_button), jump = K("jump", TutBind(0, VK_SPACE)), use = K("use", TutBind(9, 'E')), ls = PadCap("ls");
     add(TUT_MOVE, false, (pad ? ls : C(L"A") + C(L"S") + C(L"D") + C(L"W")) + (p ? L" Andar" : L" Move"));
-    if (cfg.run_key && cfg.run_speed > 1.0f) add(TUT_RUN, false, K("l3", cfg.run_key) + (p ? L" Correr" : L" Run"));
+    if (cfg.run_key && cfg.run_speed > 1.0f) add(TUT_RUN, false, K("run", cfg.run_key) + (p ? L" Correr" : L" Run"));
     add(TUT_JUMP, false, jump + (p ? L" Pular" : L" Jump"));
-    add(TUT_DUCK, false, K("b", TutBind(3, 'C')) + (p ? L" Abaixar   |   andando: deslizar" : L" Crouch   |   while moving: slide"));
-    add(TUT_HIT, false, K("x", TutBind(1, VK_LBUTTON)) + (p ? L" Atacar" : L" Attack"));
-    add(TUT_CAM, false, (InputStyle() == 4 ? std::wstring(L"{1}{2}{3}{4}") : PadCap("back")) + (p ? L" Trocar o estilo da c\u00E2mera" : L" Change the camera style"));
-    add(TUT_CAMTIP, false, (p ? L"Se em algum lugar a c\u00E2mera turvar o seu caminho, deixe a original guiar seus passos " : L"Should the view ever cloud your path, let the original camera guide your steps ") + (pad ? PadCap("back") : C(L"2")));
+    add(TUT_DUCK, false, K("crouch", TutBind(3, 'C')) + (p ? L" Abaixar   |   andando: deslizar" : L" Crouch   |   while moving: slide"));
+    add(TUT_HIT, false, K("attack", TutBind(1, VK_LBUTTON)) + (p ? L" Atacar" : L" Attack") + (PadAct("short_attack").empty() || !pad ? std::wstring() : L"   |   " + PadAct("short_attack") + (p ? L" Ataque curto" : L" Close attack")));
+    add(TUT_CAM, false, (InputStyle() == 4 ? std::wstring(L"{1}{2}{3}{4}") : PadAct("camera_style")) + (p ? L" Trocar o estilo da c\u00E2mera" : L" Change the camera style"));
+    if (!pad || !PadAct("camera_style").empty()) add(TUT_CAMTIP, false, (p ? L"Se em algum lugar a c\u00E2mera turvar o seu caminho, deixe a original guiar seus passos " : L"Should the view ever cloud your path, let the original camera guide your steps ") + (pad ? PadAct("camera_style") : C(L"2")));
     /* in order of urgency */
-    if (walk && ledge_on()) add(TUT_WALK, true, (pad ? (p ? L"Incline pouco " : L"Tilt slightly ") : p ? L"Segure " : L"Hold ") + (pad ? ls : C(TutKey(walk))) + (p ? L" para andar devagar, sem cair" : L" to walk slowly, without falling"));
-    if (cfg.special_enabled) add(TUT_SPECIAL, true, (pad ? PadCap("l3") + L"+ " + PadCap("r3") : C(TutKey(cfg.special_key))) + (p ? L" Especial   |   parado" : L" Special   |   standing still"));
+    if (walk && ledge_on()) add(TUT_WALK, true, (pad && PadAct("walk").empty() ? (p ? L"Incline pouco " : L"Tilt slightly ") : p ? L"Segure " : L"Hold ") + (!pad ? C(TutKey(walk)) : PadAct("walk").empty() ? ls : PadAct("walk")) + (p ? L" para andar devagar, sem cair" : L" to walk slowly, without falling"));
+    if (cfg.special_enabled) add(TUT_SPECIAL, true, K("special", cfg.special_key) + (p ? L" Especial   |   parado" : L" Special   |   standing still"));
     if (cfg.aim_enabled) {
-        if (cfg.aim_lock_wheel) add(TUT_LOCK, true, K("rb", cfg.aim_lock_key) + (pad ? (p ? L" Travar no inimigo   |   anal\u00F3gico direito troca" : L" Lock on   |   right stick switches") : p ? L" Travar no inimigo   |   roda do mouse troca" : L" Lock on   |   mouse wheel switches"));
-        if (cfg.aim_dodge) add(TUT_DODGE, true, (pad ? ls : C(L"A") + (p ? L"ou " : L"or ") + C(L"D")) + L"+ " + jump + (p ? L" Esquivar" : L" Dodge"));
-        add(TUT_AIM, true, (p ? L"Segure " : L"Hold ") + aim + (p ? L" Mira precisa" : L" Precise aim") + (pad ? L"   |   " + PadCap("rt") + (p ? L" Atirar" : L" Fire") : L""));
+        if (cfg.aim_lock_wheel) add(TUT_LOCK, true, K("lock", cfg.aim_lock_key) + (pad ? (p ? L" Travar no inimigo   |   anal\u00F3gico direito troca" : L" Lock on   |   right stick switches") : p ? L" Travar no inimigo   |   roda do mouse troca" : L" Lock on   |   mouse wheel switches"));
+        if (cfg.aim_dodge && !jump.empty()) add(TUT_DODGE, true, (pad ? ls : C(L"A") + (p ? L"ou " : L"or ") + C(L"D")) + L"+ " + jump + (p ? L" Esquivar" : L" Dodge"));
+        if (!aim.empty()) add(TUT_AIM, true, (p ? L"Segure " : L"Hold ") + aim + (p ? L" Mira precisa" : L" Precise aim") + (pad ? L"   |   " + PadAct("attack") + (p ? L" Atirar" : L" Fire") : L""));
     }
     add(TUT_SAVE, true, use + (p ? L" Salvar o jogo" : L" Save the game"));
     add(TUT_USE, true, use + (p ? L" Pegar ou usar" : L" Pick up or use"));
-    add(TUT_SUB, true, K("lb", TutBind(7, 'F')) + (p ? L" Arma secund\u00E1ria" : L" Subweapon"));
+    add(TUT_SUB, true, K("subweapon", TutBind(7, 'F')) + (p ? L" Arma secund\u00E1ria" : L" Subweapon") + (pad && !(PadAct("weapon_prev") + PadAct("weapon_next")).empty() ? L"   |   " + PadAct("weapon_prev") + PadAct("weapon_next") + (p ? L" Trocar" : L" Switch") : std::wstring()));
 }
 static unsigned s_tutTex, s_tutProg; static int s_tutW, s_tutH, s_tutLoc;
 static bool TutShader() {

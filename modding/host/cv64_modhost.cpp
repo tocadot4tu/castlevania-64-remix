@@ -246,9 +246,10 @@ static int ReportFrameException(EXCEPTION_POINTERS* ep) { return ReportException
 /* Runs on the emulation thread for every controller poll. */
 /* walk key (left Ctrl): the stick from WASD is all or nothing, so holding the key hands the game a half-tilted stick */
 static int s_walkKey = VK_LCONTROL, s_walkStick = 40;
+extern "C" __declspec(dllexport) DWORD CV64ModHost_PadActs(void);
 static void WalkSlow(uint32_t* keys) {
-    if (!s_walkKey || !(GetAsyncKeyState(s_walkKey) & 0x8000)) return;
-    DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); if (pid != GetCurrentProcessId()) return;
+    if (!(CV64ModHost_PadActs() >> 6 & 1)) {   /* the controller's walk button (PA_WALK) or the key */
+        if (!s_walkKey || !(GetAsyncKeyState(s_walkKey) & 0x8000)) return; DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); if (pid != GetCurrentProcessId()) return; }
     int x = (int8_t)(*keys >> 16), y = (int8_t)(*keys >> 24), m = (int)(sqrt((double)(x * x + y * y)) + 0.5); if (m <= s_walkStick) return;
     x = x * s_walkStick / m; y = y * s_walkStick / m; *keys = (*keys & 0xFFFFu) | ((uint32_t)(uint8_t)(int8_t)x << 16) | ((uint32_t)(uint8_t)(int8_t)y << 24);
 }

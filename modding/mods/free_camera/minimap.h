@@ -135,7 +135,7 @@ static void GdText(const char* utf8, int height) {
 }
 static void DrawMinimap(int width, int height) {
     if (!mm.enabled || width <= 0 || height <= 0) return;
-    if (mm.key) { static bool was; bool dn = GameHasFocus() && (GetAsyncKeyState(mm.key) & 0x8000); if (dn && !was) s_mmOn = !s_mmOn; was = dn; }
+    { static bool was; bool dn = (PadActs() & PADA_MAP) || (mm.key && GameHasFocus() && (GetAsyncKeyState(mm.key) & 0x8000)); if (dn && !was) { s_mmOn = !s_mmOn; api->Log("free_camera", "minimap %s", s_mmOn ? "on" : "off"); } was = dn; }
     static float fade; static ULONGLONG lt; ULONGLONG nt = GetTickCount64(); float dt = lt ? (nt - lt) * 0.001f : 0; lt = nt; if (dt > 0.1f) dt = 0.1f;
     fade += ((s_mmOn && s_meterShow ? 1.0f : 0.0f) - fade) * (1.0f - expf(-9.0f * dt)); if (!s_meterShow && fade < 0.02f) fade = 0; if (fade < 0.02f) return;
     uint8_t* ram = api->GetRDRAM(); if (!ram) return;

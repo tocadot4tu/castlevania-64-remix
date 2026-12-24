@@ -390,6 +390,9 @@ static int InputStyle() { static int (*f)() = (int (*)())HostFn("CV64ModHost_Inp
 static int MenuState() { static int (*f)() = (int (*)())HostFn("CV64ModHost_MenuState"); return f ? f() : 0; }
 struct PadNow { DWORD n; WORD btn; BYTE lt, rt; short lx, ly, rx, ry; };
 static bool PadState(PadNow* p) { static DWORD (*f)(DWORD, void*) = (DWORD (*)(DWORD, void*))HostFn("CV64ModHost_Pad"); *p = PadNow(); if (f && !f(0, p)) return true; *p = PadNow(); return false; }
+/* what the controller asks for (the player's layout, mods\\host.ini [Pad]) beyond the buttons PadState shows */
+enum { PADA_WALK = 1 << 6, PADA_PREV = 1 << 7, PADA_NEXT = 1 << 8, PADA_MAP = 1 << 13, PADA_SHOULDER = 1 << 15, PADA_TPREV = 1 << 16, PADA_TNEXT = 1 << 17 };
+static DWORD PadActs() { static DWORD (*f)() = (DWORD (*)())HostFn("CV64ModHost_PadActs"); return f ? f() : 0; }
 static bool PadAim() { PadNow p; return PadState(&p) && p.lt > 110; }
 static bool AimButtonDown() { return PadAim() || ((GetAsyncKeyState(cfg.aim_button) & 0x8000) != 0 && !PointerMode()); }
 
@@ -818,7 +821,7 @@ static void DrawReticle(int width, int height, void*) {
     struct Last { int w, h; ~Last() { ShotFrame(w, h); } } last{ width, height };   /* after everything else */
     DrawCarrieFx(width, height);
     if (!DrawHudBar(width, height)) DrawMeter(width, height);
-    DrawMinimap(width, height); DrawBlockedX(width, height); DrawTarget(width, height); DrawTutorial(width, height); DrawToast(width, height); DrawTitleQuit(width, height); DrawMenuKeys(width, height);
+    DrawMinimap(width, height); DrawBlockedX(width, height); DrawTarget(width, height); DrawTutorial(width, height); DrawToast(width, height); DrawTitleQuit(width, height); DrawButtonPage(width, height); DrawMenuKeys(width, height);
     {   /* test: CV64_THREADS=1 logs every game thread's saved pc/ra twice a second (finds hangs) */
         static int th = -1; static ULONGLONG last; static int count;
         if (th < 0) { char e[8]; th = GetEnvironmentVariableA("CV64_THREADS", e, sizeof(e)) ? 1 : 0; }
@@ -2473,7 +2476,7 @@ static int s_spAng[96][3]; static float s_carrieDist = 17.0f;
 /* returns true while the special drives the frame (camera, pose, input) */
 static bool SpecialUpdate(uint8_t* ram, uint32_t* keys, bool ok, float camEx, float camEy, float camEz) {
     LONG req = InterlockedExchange(&s_specialReq, 0);
-    {   /* controller: both sticks pressed in */
+    {   /* controller: the special's button (the host shows it as both sticks pressed in) */
         static ULONGLONG until; static bool was; PadNow p; bool both = PadState(&p) && (p.btn & 0xC0) == 0xC0; ULONGLONG t = GetTickCount64(); if (both && !was) until = t + 500; was = both; if (cfg.special_enabled && !sp.on && t < until) req = 1; if (sp.on) until = 0;
     }
     {   /* test: CV64_SPECIAL_DELAY=ms starts it once, that long after the player appears */
@@ -2949,7 +2952,7 @@ static void SprintUpdate(uint8_t* ram, uint32_t pdD, int rawSX, int rawSY, float
         static int force = -1; if (force < 0) { char e[4]; force = GetEnvironmentVariableA("CV64_SPRINTTEST", e, sizeof e) ? 1 : 0; }
         static bool padRun, l3Was; PadNow pn; bool pad = PadState(&pn), l3 = pad && (pn.btn & 0x40) && !(pn.btn & 0x80); if (l3 && !l3Was) padRun = !padRun; l3Was = l3; if (!pad || rawSX * rawSX + rawSY * rawSY < 40 * 40) padRun = false;   /* controller: one click of the left stick runs until it is let go */
         bool key = force || padRun || (cfg.run_key && GameHasFocus() && (GetAsyncKeyState(cfg.run_key) & 0x8000));
-        bool slow = cfg.walk_key && GameHasFocus() && (GetAsyncKeyState(cfg.walk_key) & 0x8000);
+        bool slow = (PadActs() & PADA_WALK) || (cfg.walk_key && GameHasFocus() && (GetAsyncKeyState(cfg.walk_key) & 0x8000));
         bool want = key && !slow && cfg.run_speed > 1.0f && !aimHeld && !st.dodgeStart && (force || rawSX * rawSX + rawSY * rawSY > 60 * 60);
         st.sprint += ((want ? 1.0f : 0.0f) - st.sprint) * (1.0f - expf((want ? -6.0f : -10.0f) * dt)); if (!want && st.sprint < 0.02f) st.sprint = 0;
         if (st.dodgeStart || aimHeld) st.sprint = 0;
@@ -2977,6 +2980,8 @@ static uint32_t PlainButtons(uint8_t* ram, uint32_t v) {
         if (irx < -32 && !CButtonPhysicallyHeld(2)) v &= ~CV64_BTN_L_C;
         if (irx > 32  && !CButtonPhysicallyHeld(3)) v &= ~CV64_BTN_R_C;
     }
+    { static DWORD was; DWORD a = PadActs(), dn = a & ~was; was = a; if (dn & PADA_NEXT) InterlockedExchange(&s_selectSub, -1); else if (dn & PADA_PREV) InterlockedExchange(&s_selectSub, -2);
+      if (st.lockObj && (dn & (PADA_TPREV | PADA_TNEXT))) InterlockedExchange(&s_lockCycle, dn & PADA_TNEXT ? 1 : -1); }   /* d-pad sides: another enemy while locked */
     LONG pick = InterlockedExchange(&s_selectSub, 0);
     /* As in the original nobody starts with a subweapon: only those already picked up can be chosen. Which ones is kept in an
      * unused byte of the game's own save data (last of the item counts), so it goes with each save file. Bit 0x20 = the list is
@@ -2993,7 +2998,7 @@ static uint32_t PlainButtons(uint8_t* ram, uint32_t v) {
             api->Log("free_camera", "subweapon %d lost: no red jewels left, now %d", c, to); InterlockedExchange(&s_subLost, c); c = to; cv64_wr16(ram, 0x80389C42, (uint16_t)c); } }
         if ((own | 0x20) != raw) { cv64_wr8(ram, 0x80389C87, (uint8_t)(own | 0x20)); api->Log("free_camera", "subweapons found: %s%s%s%s", own & 2 ? "knife " : "", own & 16 ? "axe " : "", own & 8 ? "cross " : "", own & 4 ? "holy water" : ""); }
         if (cfg.sub_all == 1) own = 0x1E; else if (cfg.sub_all == 2) own = c >= 1 && c <= 4 ? 1 << c : 0;
-        if (pick < 0) { static const int NEXT[5] = { 1, 4, 1, 2, 3 }; int k = c >= 0 && c <= 4 ? c : 0; pick = 0; for (int i = 0; i < 4 && !pick; ++i) { k = NEXT[k]; if ((own >> k & 1) && k != c) pick = k; } if (cv64_rd16(ram, 0x80389EEE)) pick = 0; }   /* knife, axe, cross, holy water; not in the pause menu */
+        if (pick < 0) { static const int WAY[2][5] = { { 1, 4, 1, 2, 3 }, { 2, 2, 3, 4, 1 } }; const int* NEXT = WAY[pick == -2]; int k = c >= 0 && c <= 4 ? c : 0; pick = 0; for (int i = 0; i < 4 && !pick; ++i) { k = NEXT[k]; if ((own >> k & 1) && k != c) pick = k; } if (cv64_rd16(ram, 0x80389EEE)) pick = 0; }   /* knife, axe, cross, holy water; not in the pause menu */
         else if (pick && !(own >> pick & 1)) pick = 0;
         if (pick && !((cv64_rd8(ram, 0x80389C87) >> pick) & 1)) chosen = pick;
     } else { pick = 0; jewels = -1; emptyAt = 0; }
@@ -3456,7 +3461,7 @@ static void OnInput(int control, uint32_t* keys, void*) {
     float b = st.aim * st.aim * (3.0f - 2.0f * st.aim);     /* smoothstep */
     {   /* shoulder swap: the camera glides over to the other shoulder */
         static bool was; static float wantSide = 1.0f; if (st.side == 0.0f && !was) st.side = 1.0f;
-        bool dn = cfg.swap_key && aimHeld && GameHasFocus() && (GetAsyncKeyState(cfg.swap_key) & 0x8000); if (dn && !was) wantSide = -wantSide; was = dn;
+        bool dn = aimHeld && ((PadActs() & PADA_SHOULDER) || (cfg.swap_key && GameHasFocus() && (GetAsyncKeyState(cfg.swap_key) & 0x8000))); if (dn && !was) wantSide = -wantSide; was = dn;
         st.side += (wantSide - st.side) * (1.0f - expf(-10.0f * dt));
     }
     if (st.test_pitch != 0x7FFF) st.pitch = (float)st.test_pitch;

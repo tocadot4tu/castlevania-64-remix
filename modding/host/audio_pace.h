@@ -284,7 +284,7 @@ static void WindowInit() {
     SetWindowPos(w, NULL, mi.rcWork.left + (mw - W) / 2, mi.rcWork.top + (mh - H) / 2, W, H, SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
     HostLog(nullptr, "window: %dx%d", cw, ch); }
     char e[8]; HookClose();
-    if (GetPrivateProfileIntA("Window", "new_splash", 1, host.c_str())) PostMessageA(w, WM_SPLASH, GetPrivateProfileIntA("Window", "fullscreen", 0, host.c_str()) && !GetEnvironmentVariableA("CV64_NOFULLSCREEN", e, sizeof e), 0);
+    if (GetPrivateProfileIntA("Window", "new_splash", 1, host.c_str())) PostMessageA(w, WM_SPLASH, GetPrivateProfileIntA("Window", "fullscreen", 1, host.c_str()) && !GetEnvironmentVariableA("CV64_NOFULLSCREEN", e, sizeof e), 0);
 }
 /* The launcher starts the exe with CV64_AUTOSTART=1: press the splash screen's Space for the player. */
 static DWORD WINAPI AutoStart(LPVOID) {
@@ -296,7 +296,7 @@ static void FullscreenOnce() {
     static bool done; if (done) return; done = true;
     if (s_sp.homeSet) { PostMessageA(*(HWND*)(s_exe_base + RVA_G_HWND), WM_UNFRAME, 0, 0); HostLog(nullptr, "window: %s", s_sp.full ? "full screen" : "window"); return; }
     std::string host = std::string(s_game_dir) + "\\mods\\host.ini"; char e[8];
-    if (!GetPrivateProfileIntA("Window", "fullscreen", 0, host.c_str()) || GetEnvironmentVariableA("CV64_NOFULLSCREEN", e, sizeof e)) return;
+    if (!GetPrivateProfileIntA("Window", "fullscreen", 1, host.c_str()) || GetEnvironmentVariableA("CV64_NOFULLSCREEN", e, sizeof e)) return;
     HWND w = *(HWND*)(s_exe_base + RVA_G_HWND);
     if (w) { PostMessageA(w, WM_SYSKEYDOWN, VK_RETURN, (LPARAM)0x201C0001); HostLog(nullptr, "window: full screen"); }
 }

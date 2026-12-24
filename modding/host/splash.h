@@ -30,7 +30,7 @@ static void SplashText(int i, const wchar_t* s, int size, int cy) {      /* mask
 static void SplashBuild(HWND w) {
     RECT c; GetClientRect(w, &c); if (c.right < 64 || c.bottom < 64) return; if (s_sp.w == c.right && s_sp.h == c.bottom && !s_sp.base.empty()) return;
     s_sp.w = c.right; s_sp.h = c.bottom; const int W = s_sp.w, H = s_sp.h; s_sp.base.assign((size_t)W * H, 0);
-    std::string f = std::string(s_game_dir) + "\\assets\\Retro_CASTLE.bmp"; HBITMAP src = (HBITMAP)LoadImageA(NULL, f.c_str(), IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE | LR_CREATEDIBSECTION); BITMAP bi{};
+    std::string f = std::string(s_game_dir) + "\\assets\\abertura_remix.bmp"; if (GetFileAttributesA(f.c_str()) == INVALID_FILE_ATTRIBUTES) f = std::string(s_game_dir) + "\\assets\\Retro_CASTLE.bmp"; HBITMAP src = (HBITMAP)LoadImageA(NULL, f.c_str(), IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE | LR_CREATEDIBSECTION); BITMAP bi{};
     if (src && GetObjectA(src, sizeof bi, &bi)) {
         HDC a = CreateCompatibleDC(NULL), b = CreateCompatibleDC(NULL); uint32_t* px; HBITMAP d = SplashDib(a, W, H, &px); HGDIOBJ oa = SelectObject(a, d), ob = SelectObject(b, src);
         double k = min((double)W / bi.bmWidth, (double)H / bi.bmHeight); int iw = (int)(bi.bmWidth * k + .5), ih = (int)(bi.bmHeight * k + .5);   /* whole picture: the seal is never cut */
@@ -118,10 +118,11 @@ static bool SplashProc(HWND w, UINT m, WPARAM wp, LPARAM lp, LRESULT* res) {
     *res = 0;
     if (m == WM_SPLASH) {
         if (!s_sp.homeSet) { GetWindowRect(w, &s_sp.home); s_sp.homeSet = true; s_sp.menu = GetMenu(w); }
+        { std::string i = std::string(s_game_dir) + "\\assets\\castlevania64_remix.ico"; for (int b = 0; b < 2; ++b) if (HANDLE ic = LoadImageA(NULL, i.c_str(), IMAGE_ICON, GetSystemMetrics(b ? SM_CXICON : SM_CXSMICON), GetSystemMetrics(b ? SM_CYICON : SM_CYSMICON), LR_LOADFROMFILE)) SendMessageA(w, WM_SETICON, b, (LPARAM)ic); }   /* title bar and taskbar */
         s_sp.full = wp != 0; s_sp.on = true; s_sp.t0 = GetTickCount64(); MONITORINFO mi; mi.cbSize = sizeof mi; GetMonitorInfoA(MonitorFromWindow(w, MONITOR_DEFAULTTOPRIMARY), &mi); RECT c, r; GetClientRect(w, &c); r = mi.rcMonitor;
         if (!s_sp.full) { int x = (s_sp.home.left + s_sp.home.right) / 2, y = (s_sp.home.top + s_sp.home.bottom) / 2; r = { x - c.right / 2, y - c.bottom / 2, x - c.right / 2 + c.right, y - c.bottom / 2 + c.bottom }; }
         SetMenu(w, NULL); SetWindowLongPtrA(w, GWL_STYLE, WS_POPUP | WS_VISIBLE | WS_MINIMIZEBOX | WS_SYSMENU); s_sp.custom = true;
-        SetWindowPos(w, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_NOOWNERZORDER); SetWindowTextA(w, "Castlevania 64"); SetTimer(w, 0x5A1, 33, NULL); InvalidateRect(w, NULL, FALSE); return true;
+        SetWindowPos(w, HWND_TOP, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_FRAMECHANGED | SWP_NOOWNERZORDER); SetWindowTextA(w, "Castlevania 64 REMIX"); SetTimer(w, 0x5A1, 33, NULL); InvalidateRect(w, NULL, FALSE); return true;
     }
     if (m == WM_UNFRAME) {                                                /* the game drew its first picture */
         *(volatile bool*)(s_exe_base + 0x63069D) = false;                 /* the exe's own full screen flag: always on after loading */
@@ -129,7 +130,7 @@ static bool SplashProc(HWND w, UINT m, WPARAM wp, LPARAM lp, LRESULT* res) {
         else if (s_sp.custom) { SetWindowLongPtrA(w, GWL_STYLE, WS_OVERLAPPEDWINDOW | WS_VISIBLE); s_sp.custom = false; PostMessageA(w, WM_SYSKEYDOWN, VK_RETURN, (LPARAM)0x201C0001); }
         return true;
     }
-    if (m == WM_SETTEXT) { *res = DefWindowProcA(w, m, 0, (LPARAM)"Castlevania 64"); return true; }
+    if (m == WM_SETTEXT) { *res = DefWindowProcA(w, m, 0, (LPARAM)"Castlevania 64 REMIX"); return true; }
     if (s_sp.homeSet && !s_sp.custom && s_gameStarted && m == WM_STYLECHANGED && wp == (WPARAM)(LONG_PTR)GWL_STYLE) {   /* left full screen: the saved size was the whole monitor */
         const STYLESTRUCT* s = (const STYLESTRUCT*)lp; if ((s->styleOld & WS_POPUP) && (s->styleNew & WS_CAPTION)) PostMessageA(w, WM_SPLASH + 2, 0, 0); return false; }
     if (m == WM_SPLASH + 2) { SetMenu(w, NULL); SplashFrame(w); return true; }

@@ -31,7 +31,7 @@ static class Nucleo {
         if (File.Exists(Area) && Alvo(Area).StartsWith(raiz, StringComparison.OrdinalIgnoreCase)) File.Delete(Area); return n;
     }
 #else
-    static Stream Pacote() { return Assembly.GetExecutingAssembly().GetManifestResourceStream("pacote"); }
+    static Stream Pacote() { string p = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "Dados.zip"); if (!File.Exists(p)) throw new Erro("Não achei o Dados.zip ao lado do instalador. Extraia o arquivo baixado inteiro para uma pasta e abra o instalador de lá."); return File.OpenRead(p); }
     static byte[] Ler(ZipArchiveEntry e) { using (var s = e.Open()) using (var m = new MemoryStream()) { s.CopyTo(m); return m.ToArray(); } }
     /* aceita as tres ordens de bytes (.z64, .v64 e .n64) */
     public static byte[] LerRom(string f, string shaCerto) {
@@ -52,33 +52,27 @@ static class Nucleo {
         return dir;
     }
     static void Gravar(string f, byte[] b) { Directory.CreateDirectory(Path.GetDirectoryName(f)); string t = f + ".novo"; File.WriteAllBytes(t, b); if (File.Exists(f)) { File.SetAttributes(f, FileAttributes.Normal); File.Delete(f); } File.Move(t, f); }
-    public static string Instalar(string rom, string dir, string hd, bool atalho, Action<int, string> passo) {
+    public static string Instalar(string rom, string dir, bool atalho, Action<int, string> passo) {
         passo(0, "Conferindo a ROM..."); dir = PastaCerta(dir); if (Aberto(dir)) throw new Erro("Feche o jogo e o launcher que estão abertos nessa pasta.");
         using (var z = new ZipArchive(Pacote(), ZipArchiveMode.Read)) {
             var info = Encoding.ASCII.GetString(Ler(z.GetEntry("pacote.txt"))).Split((char[])null, StringSplitOptions.RemoveEmptyEntries); int onde = int.Parse(info[0]); string shaRom = info[1], shaExe = info[2];
-            var r = LerRom(rom, shaRom); if (hd != "" && !File.Exists(hd)) throw new Erro("Não achei o arquivo das texturas HD."); if (hd != "") using (var s = AbrirHd(hd)) { }
-            Directory.CreateDirectory(dir); long falta = 150L << 20; if (hd != "") falta += 600L << 20; if (new DriveInfo(Path.GetPathRoot(dir)).AvailableFreeSpace < falta) throw new Erro("Falta espaço nesse disco: são necessários " + (falta >> 20) + " MB livres.");
+            var r = LerRom(rom, shaRom);
+            Directory.CreateDirectory(dir); long falta = 750L << 20; if (new DriveInfo(Path.GetPathRoot(dir)).AvailableFreeSpace < falta) throw new Erro("Falta espaço nesse disco: são necessários " + (falta >> 20) + " MB livres.");
             var lista = new List<string>(); string l = Path.Combine(dir, LISTA); if (File.Exists(l)) foreach (var x in File.ReadAllLines(l, Encoding.UTF8)) if (x.Trim() != "") lista.Add(x);
             int n = 0; foreach (var e in z.Entries) {
-                passo(5 + 75 * n++ / z.Entries.Count, "Copiando " + e.Name); if (e.FullName == "pacote.txt" || e.Name == "") continue; string rel = e.FullName.Replace('/', '\\'), f = Path.Combine(dir, rel); var b = Ler(e);
+                passo(5 + 34 * n++ / z.Entries.Count, "Copiando " + e.Name); if (e.FullName == "pacote.txt" || e.Name == "") continue; string rel = e.FullName.Replace('/', '\\'), f = Path.Combine(dir, rel);
+                if (rel == HD) {   /* 500 MB: direto para o disco */
+                    Directory.CreateDirectory(Path.GetDirectoryName(f)); using (var s = e.Open()) using (var o = File.Create(f + ".novo")) { var q = new byte[1 << 20]; int k; long t = 0; while ((k = s.Read(q, 0, q.Length)) > 0) { o.Write(q, 0, k); t += k; passo(40 + (int)(t * 58 / e.Length), "Copiando as texturas HD..."); } }
+                    if (File.Exists(f)) File.Delete(f); File.Move(f + ".novo", f); if (!lista.Contains(rel)) lista.Add(rel); continue; }
+                var b = Ler(e);
                 if (rel == EXE) { Buffer.BlockCopy(r, 0, b, onde, r.Length); if (Sha(b) != shaExe) throw new Erro("O jogo montado não conferiu. Baixe o instalador de novo."); }
                 if (!lista.Contains(rel)) lista.Add(rel); if (rel.EndsWith(".ini") && File.Exists(f)) continue;   /* atualizacao: guarda as configuracoes do jogador */
                 Gravar(f, b);
             }
             foreach (var p in new[] { @"assets\cache", @"assets\hires_texture", @"save\states" }) Directory.CreateDirectory(Path.Combine(dir, p));
-            if (hd != "") {
-                string f = Path.Combine(dir, HD); if (!string.Equals(Path.GetFullPath(hd), f, StringComparison.OrdinalIgnoreCase)) using (var s = AbrirHd(hd)) using (var o = File.Create(f + ".novo")) { var b = new byte[1 << 20]; int k; long t = 0; while ((k = s.Read(b, 0, b.Length)) > 0) { o.Write(b, 0, k); t += k; passo(80 + (int)Math.Min(18, t * 18 / 530000000), "Copiando as texturas HD..."); } }
-                if (File.Exists(f + ".novo")) { if (File.Exists(f)) File.Delete(f); File.Move(f + ".novo", f); } if (!lista.Contains(HD)) lista.Add(HD);
-            }
             File.WriteAllLines(l, lista.ToArray(), Encoding.UTF8);
         }
         string la = Path.Combine(dir, "Castlevania64_Launcher.exe"); if (atalho) Atalho(Area, la, dir); passo(100, "Pronto!"); return la;
-    }
-    class Fechar : Stream { readonly Stream s; readonly IDisposable d; public Fechar(Stream s, IDisposable d) { this.s = s; this.d = d; } protected override void Dispose(bool b) { s.Dispose(); d.Dispose(); base.Dispose(b); } public override int Read(byte[] b, int o, int n) { return s.Read(b, o, n); } public override bool CanRead { get { return true; } } public override bool CanSeek { get { return false; } } public override bool CanWrite { get { return false; } } public override long Length { get { throw new NotSupportedException(); } } public override long Position { get { throw new NotSupportedException(); } set { throw new NotSupportedException(); } } public override void Flush() { } public override long Seek(long a, SeekOrigin b) { throw new NotSupportedException(); } public override void SetLength(long a) { throw new NotSupportedException(); } public override void Write(byte[] b, int o, int n) { throw new NotSupportedException(); } }
-    static Stream AbrirHd(string f) {
-        if (f.EndsWith(".hts", StringComparison.OrdinalIgnoreCase)) return File.OpenRead(f);
-        try { var z = ZipFile.OpenRead(f); foreach (var e in z.Entries) if (e.Name.Equals("CASTLEVANIA_HIRESTEXTURES.hts", StringComparison.OrdinalIgnoreCase)) return new Fechar(e.Open(), z); z.Dispose(); } catch (InvalidDataException) { }
-        throw new Erro("Não encontrei CASTLEVANIA_HIRESTEXTURES.hts nesse arquivo. O campo das texturas HD é opcional: pode deixar vazio.");
     }
     static object Shell() { return Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")); }
     static void Atalho(string lnk, string alvo, string dir) {
@@ -103,7 +97,7 @@ static class Programa {
 #else
 class Janela : Form {
     static readonly Color Fundo = Color.FromArgb(18, 14, 16), Painel = Color.FromArgb(30, 23, 26), Ouro = Color.FromArgb(214, 176, 92), Claro = Color.FromArgb(232, 224, 212), Fraco = Color.FromArgb(158, 146, 138), Sangue = Color.FromArgb(140, 24, 28);
-    readonly TextBox rom, pasta, hd; readonly CheckBox atalho; readonly Button ir; readonly ProgressBar barra; readonly Label diz; readonly BackgroundWorker faz = new BackgroundWorker { WorkerReportsProgress = true }; string pronto;
+    readonly TextBox rom, pasta; readonly CheckBox atalho; readonly Button ir; readonly ProgressBar barra; readonly Label diz; readonly BackgroundWorker faz = new BackgroundWorker { WorkerReportsProgress = true }; string pronto;
     Label L(string t, int y, float s, Color c, FontStyle f) { var l = new Label { Text = t, Bounds = new Rectangle(28, y, 584, (int)(s * 2.1f)), ForeColor = c, Font = new Font("Segoe UI", s, f) }; Controls.Add(l); return l; }
     TextBox Campo(int y, string titulo, string ajuda, Action<TextBox> acha) {
         L(titulo, y, 10.5f, Claro, FontStyle.Bold); L(ajuda, y + 22, 8.5f, Fraco, FontStyle.Regular); var t = new TextBox { Bounds = new Rectangle(30, y + 44, 470, 24), BackColor = Painel, ForeColor = Claro, BorderStyle = BorderStyle.FixedSingle, Font = new Font("Segoe UI", 9.5f), AccessibleName = titulo };
@@ -111,17 +105,20 @@ class Janela : Form {
     }
     static Button Botao(string t, Rectangle r, float s, Color c) { var b = new Button { Text = t, Bounds = r, FlatStyle = FlatStyle.Flat, BackColor = c, ForeColor = Claro, Font = new Font("Segoe UI", s, FontStyle.Bold) }; b.FlatAppearance.BorderColor = Ouro; return b; }
     static void Arquivo(TextBox t, string filtro) { using (var d = new OpenFileDialog { Filter = filtro }) if (d.ShowDialog() == DialogResult.OK) t.Text = d.FileName; }
+    void Imagem(string nome, Rectangle r) { var s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(nome); if (s != null) Controls.Add(new PictureBox { Image = Image.FromStream(s), SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.Transparent, Bounds = r }); }
     public Janela() {
         Text = "Instalar Castlevania 64 REMIX"; BackColor = Fundo; ClientSize = new Size(640, 520); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen; try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
         Controls.Add(new Label { Text = "Castlevania 64 REMIX", ForeColor = Ouro, Font = new Font("Georgia", 22f, FontStyle.Bold), Bounds = new Rectangle(24, 16, 590, 44) });
+        Imagem("arte", new Rectangle(455, 262, 160, 96)); Imagem("tatu", new Rectangle(30, 452, 58, 58));
+        Controls.Add(new Label { Text = "Melhorias por Toca do Tatu", ForeColor = Fraco, Font = new Font("Segoe UI", 9f), Bounds = new Rectangle(98, 460, 300, 20) });
+        var canal = new LinkLabel { Text = "YouTube: @Toca_Tatu", LinkColor = Ouro, ActiveLinkColor = Claro, LinkBehavior = LinkBehavior.HoverUnderline, Font = new Font("Segoe UI", 10f, FontStyle.Bold), Bounds = new Rectangle(98, 480, 300, 24) }; canal.LinkClicked += delegate { try { Process.Start("https://www.youtube.com/@Toca_Tatu"); } catch (Exception) { } }; Controls.Add(canal);
         L("O jogo não vem com a ROM. Use a sua, tirada do seu próprio cartucho.", 62, 9.5f, Fraco, FontStyle.Regular);
         rom = Campo(98, "1. Sua ROM", "Castlevania americano, versão 1.0 (.z64, .n64 ou .v64)", t => Arquivo(t, "ROM de Nintendo 64|*.z64;*.n64;*.v64|Todos os arquivos|*.*"));
-        pasta = Campo(182, "2. Onde instalar", "Precisa de 150 MB (750 MB com as texturas HD)", t => { using (var d = new FolderBrowserDialog { Description = "Pasta do jogo" }) if (d.ShowDialog() == DialogResult.OK) t.Text = Path.Combine(d.SelectedPath, Path.GetFileName(d.SelectedPath) == "Castlevania 64 REMIX" ? "" : "Castlevania 64 REMIX"); }); pasta.Text = @"C:\Jogos\Castlevania 64 REMIX";
-        hd = Campo(266, "3. Texturas HD (opcional)", "Se você tem o CV64 Recomp 1.1 da Spacefarer: o .zip dele ou o CASTLEVANIA_HIRESTEXTURES.hts", t => Arquivo(t, "Texturas HD|*.zip;*.hts|Todos os arquivos|*.*"));
-        atalho = new CheckBox { Text = "Criar atalho na área de trabalho", Checked = true, ForeColor = Claro, Font = new Font("Segoe UI", 9.5f), Bounds = new Rectangle(30, 350, 400, 26) }; Controls.Add(atalho);
+        pasta = Campo(182, "2. Onde instalar", "Precisa de 750 MB. As texturas em HD já vêm junto.", t => { using (var d = new FolderBrowserDialog { Description = "Pasta do jogo" }) if (d.ShowDialog() == DialogResult.OK) t.Text = Path.Combine(d.SelectedPath, Path.GetFileName(d.SelectedPath) == "Castlevania 64 REMIX" ? "" : "Castlevania 64 REMIX"); }); pasta.Text = @"C:\Jogos\Castlevania 64 REMIX";
+        atalho = new CheckBox { Text = "Criar atalho na área de trabalho", Checked = true, ForeColor = Claro, Font = new Font("Segoe UI", 9.5f), Bounds = new Rectangle(30, 290, 400, 26) }; Controls.Add(atalho);
         barra = new ProgressBar { Bounds = new Rectangle(30, 390, 580, 14) }; Controls.Add(barra); diz = L("", 410, 9.5f, Fraco, FontStyle.Regular); diz.Height = 42; ir = Botao("Instalar", new Rectangle(460, 460, 150, 42), 12f, Sangue); Controls.Add(ir); AcceptButton = ir;
-        ir.Click += delegate { if (pronto != null) { Process.Start(new ProcessStartInfo(pronto) { WorkingDirectory = Path.GetDirectoryName(pronto) }); Close(); return; } Ligado(false); diz.ForeColor = Fraco; faz.RunWorkerAsync(new[] { rom.Text.Trim(), pasta.Text, hd.Text.Trim(), atalho.Checked ? "1" : "" }); };
-        faz.DoWork += (s, e) => { var a = (string[])e.Argument; e.Result = Nucleo.Instalar(a[0], a[1], a[2], a[3] != "", (p, t) => faz.ReportProgress(p, t)); };
+        ir.Click += delegate { if (pronto != null) { Process.Start(new ProcessStartInfo(pronto) { WorkingDirectory = Path.GetDirectoryName(pronto) }); Close(); return; } Ligado(false); diz.ForeColor = Fraco; faz.RunWorkerAsync(new[] { rom.Text.Trim(), pasta.Text, atalho.Checked ? "1" : "" }); };
+        faz.DoWork += (s, e) => { var a = (string[])e.Argument; e.Result = Nucleo.Instalar(a[0], a[1], a[2] != "", (p, t) => faz.ReportProgress(p, t)); };
         faz.ProgressChanged += (s, e) => { barra.Value = e.ProgressPercentage; diz.Text = (string)e.UserState; };
         faz.RunWorkerCompleted += (s, e) => { if (e.Error != null) { Ligado(true); barra.Value = 0; diz.ForeColor = Color.FromArgb(240, 110, 100); diz.Text = e.Error.Message; return; } pronto = (string)e.Result; diz.ForeColor = Ouro; diz.Text = "Instalado em " + Path.GetDirectoryName(pronto); ir.Text = "Abrir"; ir.Enabled = true; };
         FormClosing += (s, e) => { if (faz.IsBusy) e.Cancel = true; };
@@ -130,10 +127,10 @@ class Janela : Form {
     [DllImport("user32")] static extern bool SetProcessDPIAware();
     [STAThread] static int Main(string[] a) {
         SetProcessDPIAware(); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
-        /* sem janela: /rom=... /pasta=... [/hd=...] [/atalho] [/log=...] */
-        string r = null, d = null, h = "", log = null; bool at = false; foreach (var x in a) { if (x.StartsWith("/rom=")) r = x.Substring(5); else if (x.StartsWith("/pasta=")) d = x.Substring(7); else if (x.StartsWith("/hd=")) h = x.Substring(4); else if (x.StartsWith("/log=")) log = x.Substring(5); else if (x == "/atalho") at = true; }
+        /* sem janela: /rom=... /pasta=... [/atalho] [/log=...] */
+        string r = null, d = null, log = null; bool at = false; foreach (var x in a) { if (x.StartsWith("/rom=")) r = x.Substring(5); else if (x.StartsWith("/pasta=")) d = x.Substring(7); else if (x.StartsWith("/log=")) log = x.Substring(5); else if (x == "/atalho") at = true; }
         if (a.Length == 2 && a[0] == "/foto") { using (var f = new Janela()) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-3000, 0); f.ShowInTaskbar = false; f.Show(); Application.DoEvents(); using (var m = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(m, new Rectangle(0, 0, f.Width, f.Height)); m.Save(a[1]); } } return 0; }
-        if (r != null && d != null) { string res; int cod = 0; try { res = "OK " + Nucleo.Instalar(r, d, h, at, (p, t) => { }); } catch (Exception e) { res = "ERRO " + e.Message; cod = 1; } if (log != null) File.WriteAllText(log, res, Encoding.UTF8); return cod; }
+        if (r != null && d != null) { string res; int cod = 0; try { res = "OK " + Nucleo.Instalar(r, d, at, (p, t) => { }); } catch (Exception e) { res = "ERRO " + e.Message; cod = 1; } if (log != null) File.WriteAllText(log, res, Encoding.UTF8); return cod; }
         Application.Run(new Janela()); return 0;
     }
 }
