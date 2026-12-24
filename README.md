@@ -4,9 +4,29 @@ Melhorias para jogar o Castlevania de Nintendo 64 no PC como um jogo atual: câm
 
 Projeto de fã, gratuito, feito por **Toca do Tatu** ([@Toca_Tatu](https://www.youtube.com/@Toca_Tatu)) em cima do [CV64 Recomp](https://github.com/spacefarergames/CV64-Recomp), da **Spacefarer Retro Remasters**.
 
-> **A ROM não está aqui e não será fornecida.** Você precisa da sua, tirada do seu próprio cartucho.
+> **A ROM não está aqui e não será fornecida.** Você precisa da sua, tirada do seu próprio cartucho: **Castlevania (USA), versão 1.0**. [Veja os detalhes](#qual-rom-usar).
 
-**Nesta página:** [Instalação](#instalação) · [Problemas comuns](#problemas-comuns) · [Melhorias](#melhorias) · [Controles](#controles) · [Compilar](#compilar) · [Créditos](#créditos-e-licença)
+**Nesta página:** [Qual ROM usar](#qual-rom-usar) · [Instalação](#instalação) · [Problemas comuns](#problemas-comuns) · [Melhorias](#melhorias) · [Controles](#controles) · [Compilar](#compilar) · [Créditos](#créditos-e-licença)
+
+## Qual ROM usar
+
+**Castlevania (USA), de Nintendo 64, versão 1.0 (Rev 0)**, sem modificações. É a única aceita.
+
+| | |
+|---|---|
+| Jogo | Castlevania (Nintendo 64, 1999) |
+| Região | Estados Unidos (NTSC) |
+| Versão | 1.0 (Rev 0) |
+| Código interno | `ND3E` |
+| Tamanho | 12.582.912 bytes (12 MB) |
+| Formatos | `.z64`, `.n64` ou `.v64` |
+| CRC32 (`.z64`) | `8B0D3C00` |
+| MD5 (`.z64`) | `1cc5cf3b4d29d8c3ade957648b529dc1` |
+| SHA-1 (`.z64`) | `989a28782ed6b0bc489a1bbbd7bec355d8f2707e` |
+
+**Não funcionam:** a versão europeia, a japonesa, outras revisões da americana, ROMs traduzidas ou modificadas, nem o *Castlevania: Legacy of Darkness*, que é outro jogo. A tradução para português já vem no REMIX.
+
+Não precisa conferir esses números à mão: o instalador verifica a ROM e avisa se não for a certa. Em `.n64` e `.v64` eles são diferentes, mas o instalador converte sozinho.
 
 ## Instalação
 
@@ -14,7 +34,7 @@ Projeto de fã, gratuito, feito por **Toca do Tatu** ([@Toca_Tatu](https://www.y
 
 - Windows 10 ou 11, de 64 bits
 - Placa de vídeo com OpenGL (NVIDIA, AMD ou Intel), com o driver atualizado
-- A sua ROM do Castlevania de Nintendo 64: **americana, versão 1.0**, sem modificações, em `.z64`, `.n64` ou `.v64`
+- A sua ROM: [**Castlevania (USA), versão 1.0**](#qual-rom-usar), sem modificações
 - Opcional: o pacote de texturas HD (passo 5)
 
 Não precisa instalar mais nada: emulador e bibliotecas já vêm no pacote.
@@ -41,7 +61,7 @@ Abra o `Desinstalar.exe`, na pasta do jogo. Ele tira só o que foi instalado. O 
 
 | O que aconteceu | O que fazer |
 |---|---|
-| "É Castlevania, mas de outra versão ou com alteração" | A ROM precisa ser a americana 1.0. Em `.z64`, o SHA-1 é `989a28782ed6b0bc489a1bbbd7bec355d8f2707e` |
+| "É Castlevania, mas de outra versão ou com alteração" | A ROM precisa ser a americana 1.0. Compare com a [tabela](#qual-rom-usar) |
 | "Este arquivo não é a ROM certa: ela tem 12 MB" | Provavelmente ainda está compactada. Extraia o `.zip` e tente de novo |
 | O instalador pede para fechar o jogo | Feche o jogo e o launcher que estão abertos nessa pasta |
 | O jogo não abre ou a tela fica preta | Atualize o driver da placa de vídeo |
