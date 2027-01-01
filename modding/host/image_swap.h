@@ -15,6 +15,6 @@ static const ImgEnt* ImgFind(const void* d, uint32_t w, uint32_t h, int bpp) {
 }
 static void ImgInit(bool models) {
     std::string g = s_game_dir, tr = g + "\\mods\\translation_ptbr\\mod.ini"; s_imgFiles.reserve(4);
-    if (GetPrivateProfileIntA("Mod", "Enabled", 0, tr.c_str())) ImgLoad((g + "\\mods\\translation_ptbr\\images.dat").c_str());
+    if (PtOn()) { ImgLoad((g + "\\mods\\translation_ptbr\\images.dat").c_str()); ImgLoad((g + "\\mods\\translation_ptbr\\images_n64.dat").c_str()); }   /* over the HD pack, and over the game's own pictures */
     if (models) ImgLoad((g + "\\assets\\hair.dat").c_str());
 }

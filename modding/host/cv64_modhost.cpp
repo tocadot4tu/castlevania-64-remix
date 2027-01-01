@@ -218,6 +218,7 @@ static void InstallFrameHooks() {
 static CV64ModAPI s_api;
 
 #include <math.h>
+#include "original.h"
 #include "text_hd.h"
 #include "models_hd.h"
 #include "audio_pace.h"
@@ -290,9 +291,9 @@ static void MenuKeys(uint32_t* keys) {
 static void HookedGetKeys(int control, uint32_t* keys) {
     s_orig_getkeys(control, keys);
     if (!keys) return;
-    if (control == 0) WalkSlow(keys);
-    if (control == 0 && (GetAsyncKeyState(VK_TAB) & 0x8000) && IaFocus()) *keys &= ~0x10u;   /* Tab steps through the subweapons now; Enter pauses */
-    if (control == 0) { IaKeys(keys); MenuKeys(keys); IaTitle(keys); }
+    if (control == 0 && !s_orig) WalkSlow(keys);
+    if (control == 0 && !s_orig && (GetAsyncKeyState(VK_TAB) & 0x8000) && IaFocus()) *keys &= ~0x10u;   /* Tab steps through the subweapons now; Enter pauses */
+    if (control == 0) { if (s_orig) { if (uint8_t* r = HostGetRDRAM()) IaTestClock(r); NbKeys(keys); MenuKeys(keys); } else { IaKeys(keys); MenuKeys(keys); IaTitle(keys); } }
     uint32_t before = *keys;
     static LONG calls;
     LONG n = InterlockedIncrement(&calls);
@@ -358,6 +359,7 @@ static void LoadMods() {
         std::string dllName = IniStr(ini.c_str(), "Mod", "Dll", "");
         int enabled = GetPrivateProfileIntA("Mod", "Enabled", 0, ini.c_str());
         if (dllName.empty()) continue;  /* data-only mod, not ours to load */
+        if (s_orig) { bool tr = !_stricmp(fd.cFileName, "translation_ptbr"); if (tr ? !s_origPt : !strstr(fd.cFileName, "autotest")) { HostLog(nullptr, "mod '%s' stays out (original mode)", name.c_str()); continue; } if (tr) enabled = 1; }
         if (!enabled) { HostLog(nullptr, "mod '%s' is disabled", name.c_str()); continue; }
         std::string dllPath = dir + "\\" + dllName;
         HMODULE dll = LoadLibraryExA(dllPath.c_str(), NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
@@ -384,7 +386,7 @@ static DWORD WINAPI HostThread(LPVOID) {
     GetKeysFn volatile* slot = (GetKeysFn volatile*)(s_exe_base + RVA_CORE_INPUT_TABLE + OFF_GETKEYS);
     bool logged = false;
     while (!s_stop) {
-        AudioHookSlot(); F6HookSlot();
+        AudioHookSlot(); F6HookSlot(); OrStep();
         if (s_audioReportDue) { s_audioReportDue = false; AudioReport(); F6Report(); }
         if (s_pSwap.last) InterlockedExchange(&s_gameStarted, 1);
         if (s_pSwap.last && logged) { PaceInit(); FullscreenOnce(); }
@@ -439,7 +441,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
          *  - txCacheSize = 256 always (the menu slider resets, and saving the menu writes
          *    256 back to patches\\cv64_graphics.ini): now mods\\host.ini [Graphics]
          *    texture_cache_mb, a file the menu never touches. */
-        GuardKeys(); if (s_api.exe_is_known_build) IaInit();
+        OrInit(); GuardKeys(); if (s_api.exe_is_known_build) IaInit();
         if (s_api.exe_is_known_build) {
             std::string thr = std::string(s_game_dir) + "\\patches\\cv64_threading.ini";
             std::string gfx = std::string(s_game_dir) + "\\mods\\host.ini";
@@ -453,7 +455,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
                 memcpy(site, NEW, 4); VirtualProtect(site, 4, old, &old);
                 FlushInstructionCache(GetCurrentProcess(), site, 4);
             }
-            s_threadedVideo = threaded; KeepSettings();
+            s_threadedVideo = threaded; KeepSettings(); OrPicture();
             HostLog(nullptr, "threaded video: %s (menu checkbox)", threaded ? "on" : "off");
 
             /* the exe's settings menu rewrites patches\\cv64_graphics.ini on Apply and drops the
@@ -462,7 +464,7 @@ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, LPVOID) {
                 std::string pg = std::string(s_game_dir) + "\\patches\\cv64_graphics.ini";
                 char em[16] = "";
                 GetPrivateProfileStringA("Graphics", "tx_enhancement_mode", "", em, sizeof em, gfx.c_str());
-                int want = atoi(em); GetPrivateProfileStringA("Graphics", "hd_text_font", "Bradley MoF", s_tdFace, sizeof s_tdFace, gfx.c_str()); ImgInit(GetPrivateProfileIntA("Graphics", "hair", 1, gfx.c_str()) != 0); ModelsHdInit(GetPrivateProfileIntA("Graphics", "round_models", 1, gfx.c_str()), GetPrivateProfileIntA("Graphics", "art_light", 1, gfx.c_str())); TextHdInit(want, GetPrivateProfileIntA("Graphics", "hd_text", 1, gfx.c_str()));
+                if (s_orig) strcpy_s(em, "0"); const int imp = s_orig ? 0 : 1; int want = atoi(em); GetPrivateProfileStringA("Graphics", "hd_text_font", "Bradley MoF", s_tdFace, sizeof s_tdFace, gfx.c_str()); ImgInit(imp && GetPrivateProfileIntA("Graphics", "hair", 1, gfx.c_str()) != 0); ModelsHdInit(imp && GetPrivateProfileIntA("Graphics", "round_models", 1, gfx.c_str()), GetPrivateProfileIntA("Graphics", "art_light", 1, gfx.c_str())); TextHdInit(want, imp && GetPrivateProfileIntA("Graphics", "hd_text", 1, gfx.c_str()));
                 if (em[0]) {
                     WritePrivateProfileStringA("TextureFilter", "tx_enhancement_mode", em, pg.c_str());
                     HostLog(nullptr, "texture enhancement mode: %s (mods\\host.ini)", em);

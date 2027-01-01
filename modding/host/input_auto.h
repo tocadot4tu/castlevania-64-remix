@@ -41,8 +41,8 @@ extern "C" __declspec(dllexport) DWORD CV64ModHost_Pad(DWORD i, XINPUT_STATE* s)
     if (!s || i) return ERROR_DEVICE_NOT_CONNECTED; AcquireSRWLockShared(&s_iaLock); IaPad p = s_iaPad; bool on = s_iaOn; s->dwPacketNumber = s_iaPacket; ReleaseSRWLockShared(&s_iaLock); if (!on) return ERROR_DEVICE_NOT_CONNECTED;
     if (!IaFocus()) p = IaPad(); if (s_iaPlay) p = IaAsPlayed(p); s->Gamepad.wButtons = p.btn; s->Gamepad.bLeftTrigger = p.lt; s->Gamepad.bRightTrigger = p.rt; s->Gamepad.sThumbLX = p.lx; s->Gamepad.sThumbLY = p.ly; s->Gamepad.sThumbRX = p.rx; s->Gamepad.sThumbRY = p.ry; return 0; }
 /* ... and for the exe: without the buttons the host and the mods use (triggers, LB, left stick click; while playing also the d-pad) */
-static DWORD WINAPI IaXInput(DWORD i, XINPUT_STATE* s) { DWORD r = CV64ModHost_Pad(i, s); if (!r) { if (s_iaPlay) s->Gamepad.wButtons &= ~15; s->Gamepad.bLeftTrigger = s->Gamepad.bRightTrigger = 0; s->Gamepad.wButtons &= ~(XINPUT_GAMEPAD_LEFT_SHOULDER | (s->Gamepad.wButtons & XINPUT_GAMEPAD_LEFT_THUMB ? XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB : 0)); } return r; }
-static DWORD WINAPI IaXVibe(DWORD i, XINPUT_VIBRATION* v) { if (i || !v) return ERROR_DEVICE_NOT_CONNECTED; InterlockedExchange(&s_iaRumble, (LONG)((DWORD)v->wLeftMotorSpeed << 16 | v->wRightMotorSpeed)); return s_iaOn ? 0 : ERROR_DEVICE_NOT_CONNECTED; }
+static DWORD WINAPI IaXInput(DWORD i, XINPUT_STATE* s) { if (s_orig) return ERROR_DEVICE_NOT_CONNECTED; DWORD r = CV64ModHost_Pad(i, s); if (!r) { if (s_iaPlay) s->Gamepad.wButtons &= ~15; s->Gamepad.bLeftTrigger = s->Gamepad.bRightTrigger = 0; s->Gamepad.wButtons &= ~(XINPUT_GAMEPAD_LEFT_SHOULDER | (s->Gamepad.wButtons & XINPUT_GAMEPAD_LEFT_THUMB ? XINPUT_GAMEPAD_LEFT_THUMB | XINPUT_GAMEPAD_RIGHT_THUMB : 0)); } return r; }
+static DWORD WINAPI IaXVibe(DWORD i, XINPUT_VIBRATION* v) { if (i || !v) return ERROR_DEVICE_NOT_CONNECTED; InterlockedExchange(&s_iaRumble, (LONG)((DWORD)v->wLeftMotorSpeed << 16 | v->wRightMotorSpeed)); return s_iaOn || s_orig ? 0 : ERROR_DEVICE_NOT_CONNECTED; }
 /* the mouse buttons are not game buttons while the mouse works the menus */
 typedef SHORT (WINAPI *IaGaks)(int); static IaGaks s_iaGaks;
 static SHORT WINAPI IaKey(int k) { { DWORD pid = 0; GetWindowThreadProcessId(GetForegroundWindow(), &pid); if (pid != GetCurrentProcessId()) return 0; } /* typing in another window is not playing */ if (s_iaPointer && (k == VK_LBUTTON || k == VK_RBUTTON || k == VK_MBUTTON)) return 0; return s_iaGaks ? s_iaGaks(k) : GetAsyncKeyState(k); }
@@ -56,6 +56,7 @@ static int IaStyleOf(void* p) { int t = sd.Type ? sd.Type(p) : 0; WORD v = sd.Ve
 static void IaScript(void* pad, ULONGLONG t) { static char s[2048]; static int on = -1; if (on < 0) on = GetEnvironmentVariableA("CV64_PADSCRIPT", s, sizeof s) ? 1 : 0; if (!on) return; void* j = sd.Joy(pad); BYTE b[15] = {}; short a[6] = { 0, 0, 0, 0, -32768, -32768 };
     for (const char* p = s; p && *p; p = strchr(p, ',') ? strchr(p, ',') + 1 : nullptr) { unsigned at, k, len; if (sscanf(p, "%u:%u:%u", &at, &k, &len) != 3 || s_iaPlayT || t < at || t >= at + len) continue; if (k < 15) b[k] = 1; else if (k >= 100 && k < 106) a[k - 100] = 32767; else if (k >= 200 && k < 206) a[k - 200] = -32767; }
     for (int i = 0; i < 15; ++i) sd.VBtn(j, i, b[i]); for (int i = 0; i < 6; ++i) sd.VAxis(j, i, a[i]); }
+#include "n64_pad.h"
 static void IaMouseTest(ULONGLONG t);
 static DWORD WINAPI IaThread(LPVOID) {
     HMODULE d = GetModuleHandleA("SDL2.dll"); if (!d) return 0; auto g = [&](const char* n) { return (void*)GetProcAddress(d, n); };
@@ -66,9 +67,14 @@ static DWORD WINAPI IaThread(LPVOID) {
     sd.SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1"); sd.SetHint("SDL_JOYSTICK_RAWINPUT", "0"); sd.SetHint("SDL_JOYSTICK_THREAD", "1"); sd.SetHint("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0");
     if (sd.Init(0x2000) != 0) { HostLog(nullptr, "controller: SDL2 did not start"); return 0; } if (sd.Events) sd.Events(0);
     char tp[16]; bool virt = false; if (GetEnvironmentVariableA("CV64_PADTEST", tp, sizeof tp) && sd.IsVirt && sd.VAttach && sd.VBtn && sd.VAxis && sd.Joy) { virt = true; static IaVirt v; v.version = 1; v.type = 1; v.naxes = 6; v.nbuttons = 15; v.vendor = tp[0] == 'p' ? 0x054C : tp[0] == 's' ? 0x057E : 0x045E; v.product = 0x0CE6; v.name = "Test controller"; HostLog(nullptr, "controller: test device %d", sd.VAttach(&v)); }
+    void* raw = nullptr; ULONGLONG rawAt = 0; if (s_orig) NbInit(d);
     void* pad = nullptr; ULONGLONG look = 0; LONG rum = 0; ULONGLONG rumAt = 0; IaPad was = {}; HostLog(nullptr, "controller: automatic recognition on");
     for (;;) { Sleep(4); if (s_closing) return 0; sd.Update(); ULONGLONG t = GetTickCount64(); IaMouseTest(t - s_iaT0);
-        if (pad && !sd.Attached(pad)) { sd.Close(pad); pad = nullptr; AcquireSRWLockExclusive(&s_iaLock); s_iaOn = false; s_iaPad = IaPad(); ReleaseSRWLockExclusive(&s_iaLock); HostLog(nullptr, "controller: unplugged"); IaUsed(4); }
+        if (s_orig && s_nbGuid[0]) {   /* the controller the guide was done with comes first */
+            if (raw && !sj.Attached(raw)) { sj.Close(raw); raw = nullptr; InterlockedExchange(&s_n64Keys, 0); HostLog(nullptr, "N64 controller: unplugged"); }
+            if (!raw && t >= rawAt) { rawAt = t + 500; raw = NbFind(sd.Num()); if (raw) { const char* nm = sj.Name ? sj.Name(raw) : nullptr; HostLog(nullptr, "N64 controller: %s ready", nm ? nm : "?"); } }
+            if (raw) { if (virt) { if (!pad) pad = sd.Open(0); if (pad) IaScript(pad, t - s_iaT0); } InterlockedExchange(&s_n64Keys, (LONG)NbRaw(raw)); LONG r = s_iaRumble; if (sj.Rumble && (r != rum || (r && t - rumAt > 800))) { rum = r; rumAt = t; sj.Rumble(raw, (WORD)((DWORD)r >> 16), (WORD)r, r ? 1500 : 0); } continue; } }
+        if (pad && !sd.Attached(pad)) { sd.Close(pad); pad = nullptr; AcquireSRWLockExclusive(&s_iaLock); s_iaOn = false; s_iaPad = IaPad(); ReleaseSRWLockExclusive(&s_iaLock); InterlockedExchange(&s_n64Keys, 0); HostLog(nullptr, "controller: unplugged"); IaUsed(4); }
         if (!pad && t >= look) { look = t + 500; int n = sd.Num(); for (int i = 0; i < n && !pad; ++i) if (sd.IsPad(i) && (!virt || sd.IsVirt(i))) pad = sd.Open(i);   /* a test never touches the real controller */
             if (pad) { int st = IaStyleOf(pad); InterlockedExchange(&s_iaPadStyle, st); if (sd.Player) sd.Player(pad, 0); if (sd.LED) sd.LED(pad, 160, 12, 12); const char* nm = sd.Name(pad); HostLog(nullptr, "controller: %s (type %d, vendor %04X)", nm ? nm : "?", sd.Type ? sd.Type(pad) : -1, sd.Vendor ? sd.Vendor(pad) : 0); was = IaPad(); AcquireSRWLockExclusive(&s_iaLock); s_iaOn = true; ReleaseSRWLockExclusive(&s_iaLock); IaUsed(st); } }
         if (!pad) continue; if (virt) IaScript(pad, t - s_iaT0);
@@ -77,6 +83,7 @@ static DWORD WINAPI IaThread(LPVOID) {
         auto inv = [](short v) { return (short)(v <= -32767 ? 32767 : -v); }; p.lx = sd.Axis(pad, 0); p.ly = inv(sd.Axis(pad, 1)); p.rx = sd.Axis(pad, 2); p.ry = inv(sd.Axis(pad, 3)); p.lt = (BYTE)(max((int)sd.Axis(pad, 4), 0) >> 7); p.rt = (BYTE)(max((int)sd.Axis(pad, 5), 0) >> 7);
         { LONG g = s_iaTrig; if (p.lt > 90) g |= 1; else if (p.lt < 55) g &= ~1; if (p.rt > 90) g |= 2; else if (p.rt < 55) g &= ~2; if (g != s_iaTrig) InterlockedExchange(&s_iaTrig, g); if (s_iaHeld & ~p.btn) InterlockedAnd(&s_iaHeld, p.btn); IaPairStep(p); }
         bool moved = abs(p.lx) > 16000 || abs(p.ly) > 16000 || abs(p.rx) > 16000 || abs(p.ry) > 16000 || p.lt > 110 || p.rt > 110; if ((p.btn & ~was.btn) || moved) if (IaFocus()) IaUsed(s_iaPadStyle);
+        if (s_orig) InterlockedExchange(&s_n64Keys, (LONG)NbPad(p));
         if (memcmp(&p, &was, sizeof p)) { AcquireSRWLockExclusive(&s_iaLock); s_iaPad = p; ++s_iaPacket; ReleaseSRWLockExclusive(&s_iaLock); was = p; }
         LONG r = s_iaRumble; if (sd.Rumble && (r != rum || (r && t - rumAt > 800))) { rum = r; rumAt = t; sd.Rumble(pad, (WORD)((DWORD)r >> 16), (WORD)r, r ? 1500 : 0); }
     }
@@ -151,6 +158,7 @@ static bool IaIsCaptured() { return *(const bool*)(s_exe_base + 0x706F40 + 0x28)
 /* window thread. true: the message was the pointer's */
 static bool IaProc(HWND w, UINT m, WPARAM wp, LPARAM lp, LRESULT* res) {
     if (m == IA_WM) { *res = 0; if (s_iaTest) return true; IaCapture cap = (IaCapture)(s_exe_base + 0x21790); bool on = IaIsCaptured(); if (wp == 0 && on) cap(false); if (wp == 1 && !on && GetForegroundWindow() == w) { cap(true); static int n; if (n++ < 10) HostLog(nullptr, "input: the game took the mouse"); } return true; }
+    if (s_orig) { if (m == WM_SETCURSOR && LOWORD(lp) == HTCLIENT) { SetCursor(NULL); *res = TRUE; return true; } return false; }
     if (m == WM_SETFOCUS) InterlockedExchange(&s_iaWant, 1);
     if ((m == WM_KEYDOWN || m == WM_SYSKEYDOWN || m == WM_LBUTTONDOWN || m == WM_RBUTTONDOWN) && !(m == WM_KEYDOWN && (lp & 0x40000000))) IaUsed(4);
     static LPARAM last = -1; if (m == WM_MOUSEMOVE && lp != last) { if (s_iaStyle != 4) { static LPARAM base; static ULONGLONG t0; ULONGLONG t = GetTickCount64(); if (t - t0 > 400) { t0 = t; base = lp; } int dx = (short)LOWORD(lp) - (short)LOWORD(base), dy = (short)HIWORD(lp) - (short)HIWORD(base); if (dx * dx + dy * dy > 144) IaUsed(4); } last = lp;   /* a nudge of the table does not count */
@@ -216,8 +224,9 @@ static uint32_t IaTakeOrHit(uint8_t* r, bool down, bool play) { static ULONGLONG
     if (down && !was) { at = t; wait = !IaItemNear(r); hit = 0; } was = down; if (wait && t - at >= 100) { wait = false; hit = t + 120; }
     if (t < hit) return CV64_BTN_L_C; return at && t - at < 90 ? CV64_BTN_R_C : 0; }
 /* extra controller buttons, in the N64's terms. Everything the player had set up stays as it is */
+static void IaTestClock(uint8_t* r) { if (s_iaPlayT && IaWhere(r) == 0) { s_iaPlayT = false; s_iaT0 = GetTickCount64(); HostLog(nullptr, "input: test clock starts"); } }
 static void IaKeys(uint32_t* keys) {
-    uint8_t* r = HostGetRDRAM(); if (!r) return; if (s_iaPlayT && IaWhere(r) == 0) { s_iaPlayT = false; s_iaT0 = GetTickCount64(); HostLog(nullptr, "input: test clock starts"); } IaMenuLog(r); IaScan(r); IaMouseKeys(r, keys); int w = IaWhere(r);
+    uint8_t* r = HostGetRDRAM(); if (!r) return; IaTestClock(r); IaMenuLog(r); IaScan(r); IaMouseKeys(r, keys); int w = IaWhere(r);
     { static ULONGLONG away; ULONGLONG t = GetTickCount64(); if (w) { if (!away) away = t; } else { if (away && t - away > 300) { AcquireSRWLockShared(&s_iaLock); InterlockedExchange(&s_iaHeld, s_iaPad.btn); ReleaseSRWLockShared(&s_iaLock); } away = 0; } InterlockedExchange(&s_iaPlay, w == 0); }
     XINPUT_STATE s; if (CV64ModHost_Pad(0, &s)) return; static WORD was; WORD b = s.Gamepad.wButtons, dn = b & ~was; was = b;
     const bool both = s_paBtn[PA_USE] && s_paBtn[PA_USE] == s_paBtn[PA_SHORT]; if (both) *keys |= IaTakeOrHit(r, w == 0 && (b & XINPUT_GAMEPAD_DPAD_RIGHT), w == 0);

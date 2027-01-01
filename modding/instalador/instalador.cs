@@ -3,7 +3,7 @@
  * Com /define:REMOVER o mesmo arquivo vira o Desinstalar.exe. */
 using System; using System.Collections.Generic; using System.ComponentModel; using System.Diagnostics; using System.Drawing; using System.IO; using System.IO.Compression;
 using System.Reflection; using System.Runtime.InteropServices; using System.Security.Cryptography; using System.Text; using System.Windows.Forms;
-[assembly: AssemblyTitle("Castlevania 64 REMIX")] [assembly: AssemblyProduct("Castlevania 64 REMIX")] [assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyTitle("Castlevania 64 REMIX")] [assembly: AssemblyProduct("Castlevania 64 REMIX")] [assembly: AssemblyVersion("1.1.0.0")]
 
 class Erro : Exception { public Erro(string m) : base(m) { } }
 static class Nucleo {

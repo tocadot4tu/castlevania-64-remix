@@ -89,7 +89,7 @@ static void LockUpdate(uint8_t* ram, uint32_t keys, bool aim, float dt, float ya
 static bool OrbWalking(uint32_t v);
 /* locked without the aim: an attack turns the player to the target first */
 static uint32_t LockAttack(uint8_t* ram, uint32_t v, bool aim) {
-    static uint32_t was; uint32_t now = v & (CV64_BTN_B | CV64_BTN_D_C), edge = now & ~was; was = now; ULONGLONG t = GetTickCount64(); if (aim || !st.lockObj || !s_lockPosValid) { st.faceUntil = 0; return v; }
+    static uint32_t was; uint32_t now = v & (CV64_BTN_B | CV64_BTN_D_C), edge = now & ~was; was = now; ULONGLONG t = GetTickCount64(); if (aim || !st.lockObj || !s_lockPosValid || DoorOpening(ram)) { st.faceUntil = 0; return v; }
     const bool ball = s_char == 1 && cfg.orb_follow; if (ball && !(now & CV64_BTN_D_C) && OrbWalking(v)) { st.faceUntil = 0; return v; }   /* Carrie on the move: her ball finds the enemy, she keeps her course */
     if (edge) st.faceUntil = t + 70; if (t >= st.faceUntil) return v; uint32_t pd = cv64_rd32(ram, ADDR_PTR_PLAYER_DATA), m = cv64_addr_ok(pd, 0x80) ? cv64_rd32(ram, pd + PD_MODEL) : 0; if (!cv64_addr_ok(m, 0x60)) return v;
     if (fabsf(cv64_rdf(ram, pd + 0x78)) > 0.1f) return v;   /* in the air the jump keeps its direction */

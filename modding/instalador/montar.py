@@ -24,7 +24,7 @@ for f in ('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll'): poe(f, os.p
 for f in ('Carrie.bmp', 'Reinhardt.bmp', 'GoldPickup.wav', 'ItemPickup.wav', 'PowerUpPickup.wav', 'RETRO_CASTLE.bmp', 'abertura_remix.bmp', 'castlevania64_remix.ico', 'RETRO_LOGO.bmp', 'Spacefarer.mp4', 'spacefarer_selo.png', 'toca_do_tatu.bmp', 'toca_do_tatu.png', 'hair.dat'): poe('assets/' + f)
 for f in glob.glob('patches/*.ini'): poe(f.replace('\\', '/'))
 P['patches/cv64_window.ini'] = zipfile.ZipFile('Castlevania.64_Recomp_Claude1.1_Release.zip').read('patches/cv64_window.ini')
-h = ler('mods/host.ini'); assert h.count(b'fullscreen=') == 1; P['mods/host.ini'] = h.replace(b'fullscreen=0', b'fullscreen=1'); poe('mods/teclas.ini')
+h = re.sub(rb'(?ms)^\[(Original|N64)\].*?(?=^\[|\Z)', b'', ler('mods/host.ini')); assert h.count(b'fullscreen=') == 1; P['mods/host.ini'] = h.replace(b'fullscreen=0', b'fullscreen=1'); poe('mods/teclas.ini')
 FORA = re.compile(r'obrigueido|segredo\.ini|tutorial_visto|\.log$')       # modelo de outro jogo, audio de terceiros e progresso pessoal
 for m in sorted(os.listdir('modding/mods')):
     poe('mods/%s/%s.dll' % (m, m), 'modding/out/mods/%s/%s.dll' % (m, m))
@@ -59,7 +59,7 @@ with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
     z.writestr('pacote.txt', '%d %s %s' % (onde, sha(rom), sha(exe)))
     for k in sorted(P): z.writestr(k, P[k])
     z.writestr(HD, hd, compress_type=zipfile.ZIP_STORED)
-REL = SAIDA + '/publicar_em_Releases'; os.makedirs(REL, exist_ok=True); inst = os.path.join(TMP, 'Instalar.exe'); csc(inst, r'/resource:assets\toca_do_tatu.png,tatu', r'/resource:assets\logo_64_remix.png,arte')
+REL = SAIDA + '/publicar_em_Releases'; os.makedirs(REL, exist_ok=True); inst = os.path.join(TMP, 'Instalar.exe'); '--mesmo-instalador' in sys.argv and os.path.exists(inst) or csc(inst, r'/resource:assets\toca_do_tatu.png,tatu', r'/resource:assets\logo_64_remix.png,arte')
 fim = REL + '/Castlevania64_REMIX.zip'                                         # instalador pequeno + dados a vista, num .zip so
 with zipfile.ZipFile(fim, 'w', zipfile.ZIP_STORED) as z:
     for a, n in ((inst, 'Instalar.exe'), (zp, 'Dados.zip')): z.write(a, 'Castlevania 64 REMIX/' + n)
@@ -85,5 +85,5 @@ for r, ds, fs in os.walk(R):
     if '.git' in ds: ds.remove('.git')
     for f in fs:
         p = r + '/' + f; b = ler(p); total += len(b)
-        if len(b) > 25 << 20 or re.search(rb'C:[\\/]+Users[\\/]+\w|' + os.environ['USERNAME'].encode(), b, re.I) or re.search(r'\.(z64|n64|v64|hts|htc|mpk)$', f, re.I) or any(rom[o:o + 48] in b for o in range(0x1000, len(rom) - 48, 0x10000) if len(set(rom[o:o + 48])) > 20): ruim.append(p)
+        if len(b) > 45 << 20 or re.search(rb'C:[\\/]+Users[\\/]+\w|' + os.environ['USERNAME'].encode(), b, re.I) or re.search(r'\.(z64|n64|v64|hts|htc|mpk)$', f, re.I) or any(rom[o:o + 48] in b for o in range(0x1000, len(rom) - 48, 0x10000) if len(set(rom[o:o + 48])) > 20): ruim.append(p)
 print('repositorio %.1f MB, arquivos com problema: %s' % (total / 1048576, ruim))

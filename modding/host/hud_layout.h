@@ -4,7 +4,7 @@
  * boss bar goes to the bottom centre. Only the list being drawn is changed, and put back after. */
 static volatile int s_winH; static float s_hudUser = 1.0f; static int s_hudBoss = 1;
 extern "C" __declspec(dllexport) float CV64ModHost_HudScale(void) {
-    int h = s_winH; float k = h > 720 ? 720.0f / h : 1.0f; if (k < 0.6f) k = 0.6f; k *= s_hudUser; return k < 0.4f ? 0.4f : k > 1.3f ? 1.3f : k; }
+    if (s_orig) return 1; int h = s_winH; float k = h > 720 ? 720.0f / h : 1.0f; if (k < 0.6f) k = 0.6f; k *= s_hudUser; return k < 0.4f ? 0.4f : k > 1.3f ? 1.3f : k; }
 /* Real wide picture. The game films everything in 4:3 and the picture is stretched over the window, so all looked 33% fatter on a
  * 16:9 screen. Its cameras share one table of lenses (0x80092F78, 11 of: fovy, aspect, near, far, scale): with the window's own
  * proportion there, more of the place is seen at the sides and nothing is stretched. The HUD is narrowed by as much. */
@@ -14,7 +14,7 @@ static void WideApply(uint8_t* ram, int w, int h) {
     if (!ram || w < 64 || h < 64) return; float a = s_wideOn ? (float)w / h : 4.0f / 3.0f; if (a < 4.0f / 3.0f) a = 4.0f / 3.0f; if (a > 2.4f) a = 2.4f; float was = s_wideAsp;
     for (uint32_t i = 0; i < 11; ++i) { uint32_t p = 0x80092F78u + i * 0x14 + 4; float v = cv64_rdf(ram, p); if (v != a && (fabsf(v - 4.0f / 3.0f) < 0.002f || v == was)) cv64_wrf(ram, p, a); }
     if (a != was) { s_wideAsp = a; HostLog(nullptr, "wide picture: %dx%d, lens %.3f", w, h, a); } }
-static void HudLayoutInit(const char* host) { s_wideOn = GetPrivateProfileIntA("Window", "wide", 1, host); int p = GetPrivateProfileIntA("Hud", "size", 100, host); s_hudUser = (p < 50 ? 50 : p > 130 ? 130 : p) / 100.0f; s_hudBoss = GetPrivateProfileIntA("Hud", "boss_center", 1, host); }
+static void HudLayoutInit(const char* host) { s_wideOn = s_orig ? s_origShape == 2 : (int)GetPrivateProfileIntA("Window", "wide", 1, host); int p = GetPrivateProfileIntA("Hud", "size", 100, host); s_hudUser = (p < 50 ? 50 : p > 130 ? 130 : p) / 100.0f; s_hudBoss = !s_orig && GetPrivateProfileIntA("Hud", "boss_center", 1, host); }
 
 struct HlUndo { uint32_t at, old; };
 static HlUndo s_hlUndo[4096]; static int s_hlN;
@@ -31,7 +31,7 @@ static void HlAnchor(float x, float y, bool model, float* ax, float* ay) {
     else { *ax = model && x < -85 && x > -105 && y < -85 ? -160.0f : 0.0f; *ay = -120.0f; } }            /* camera label; text boxes shrink as one piece */
 
 static void HudLayout(uint8_t* ram, uint32_t list) {
-    s_hlN = 0; float k = CV64ModHost_HudScale(), kw = k * CV64ModHost_HudWide(); uint32_t hud = HlHud(ram); if (!hud) return;
+    s_hlN = 0; if (s_orig && !s_wideOn) return; float k = CV64ModHost_HudScale(), kw = k * CV64ModHost_HudWide(); uint32_t hud = HlHud(ram); if (!hud) return;
     uint32_t par = cv64_rd32(ram, hud + 0x70); if (ram[(par & 0x7FFFFF) ^ 3] & 0xC3) return;          /* paused, hidden or going away */
     auto slot = [&](uint32_t off) { uint32_t m = cv64_rd32(ram, hud + off); return m >= 0x8034EAB8u && m < 0x8034EAB8u + 512 * 0xA8 ? (int)((m - 0x8034EAB8u) / 0xA8) : -1; };
     int boss[3] = { slot(0x28), slot(0x4C), slot(0x50) }; uint32_t tab = list + SCN_MTX, seg[16] = {}, stack[18], pc = list; int sp = 0; bool flat = false; uint8_t done[64] = {};

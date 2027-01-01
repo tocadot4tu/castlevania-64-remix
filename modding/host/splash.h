@@ -39,7 +39,7 @@ static void SplashBuild(HWND w) {
     }
     if (src) DeleteObject(src);
     {   /* seals and credits, in picture coordinates (1920x1080): base by Spacefarer, improvements by Toca do Tatu */
-        std::string tr = std::string(s_game_dir) + "\\mods\\translation_ptbr\\mod.ini"; bool pt = GetPrivateProfileIntA("Mod", "Enabled", 0, tr.c_str()) != 0;
+        std::string tr = std::string(s_game_dir) + "\\mods\\translation_ptbr\\mod.ini"; bool pt = PtOn();
         double k = min(W / 1920.0, H / 1080.0); double ox = (W - 1920 * k) / 2, oy = (H - 1080 * k) / 2; HDC a = CreateCompatibleDC(NULL); uint32_t* px; HBITMAP d = SplashDib(a, W, H, &px); HGDIOBJ oa = SelectObject(a, d); memcpy(px, s_sp.base.data(), (size_t)W * H * 4);
         std::string tf = std::string(s_game_dir) + "\\assets\\toca_do_tatu.bmp"; HBITMAP ts = (HBITMAP)LoadImageA(NULL, tf.c_str(), IMAGE_BITMAP, 0, 0, LR_LOADFROMFILE | LR_CREATEDIBSECTION); DIBSECTION ds;
         if (ts && GetObjectA(ts, sizeof ds, &ds) == sizeof ds && ds.dsBm.bmBitsPixel == 32 && ds.dsBm.bmBits) {
@@ -74,7 +74,7 @@ static void SplashBuild(HWND w) {
         for (int x = 0; x < W; ++x) { float u = 1 - fabsf(x - W * 0.5f) / (W * 0.33f); if (u <= 0) continue; int q = (int)(256 * (1 - 0.72f * v * min(1.0f, u * 2.2f))); uint32_t& p = s_sp.base[(size_t)y * W + x];
             p = ((p & 255) * q >> 8) | ((p >> 8 & 255) * q >> 8) << 8 | ((p >> 16 & 255) * q >> 8) << 16; }
     }
-    std::string tr = std::string(s_game_dir) + "\\mods\\translation_ptbr\\mod.ini"; s_sp.pt = GetPrivateProfileIntA("Mod", "Enabled", 0, tr.c_str()) != 0;
+    std::string tr = std::string(s_game_dir) + "\\mods\\translation_ptbr\\mod.ini"; s_sp.pt = PtOn();
     SplashText(0, s_sp.pt ? L"Pressione Espa\x00E7o ou Start" : L"Press Space or Start", H / 17, (int)(H * 0.915f));
     SplashText(1, s_sp.pt ? L"Carregando..." : L"Loading...", H / 17, (int)(H * 0.915f));
     for (Ember& e : s_sp.e) e.life = 0;

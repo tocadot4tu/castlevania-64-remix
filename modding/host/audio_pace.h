@@ -220,7 +220,7 @@ static void __cdecl ExitNow() {
     TerminateProcess(GetCurrentProcess(), 0);
 }
 static DWORD WINAPI CloseWatchdog(LPVOID) { Sleep(6000); TerminateProcess(GetCurrentProcess(), 0); return 0; }
-static volatile LONG s_gameStarted; static volatile LONG64 s_escUntil; static volatile LONG s_menuKey;
+static volatile LONG64 s_escUntil; static volatile LONG s_menuKey;
 #include "splash.h"
 static void IaUsed(int style); static bool IaProc(HWND w, UINT m, WPARAM wp, LPARAM lp, LRESULT* res);
 static LRESULT CALLBACK HostWndProc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
@@ -302,6 +302,7 @@ static void FullscreenOnce() {
 }
 /* [Keep] in mods\\host.ini: "Section.key=value" lines the exe's menu cannot edit and wipes on Apply. */
 static void KeepSettings() {
+    if (s_orig) return;                            /* ORIGINAL MODE has its own */
     std::string host = std::string(s_game_dir) + "\\mods\\host.ini", gfx = std::string(s_game_dir) + "\\patches\\cv64_graphics.ini";
     char buf[4096]; DWORD n = GetPrivateProfileSectionA("Keep", buf, sizeof buf, host.c_str()); int c = 0;
     for (char* p = buf; n && *p; p += strlen(p) + 1) {

@@ -1,12 +1,12 @@
 # Castlevania 64 REMIX
 
-Melhorias para jogar o Castlevania de Nintendo 64 no PC como um jogo atual: câmera livre, mira moderna, especiais, minimapa, widescreen de verdade, 60 quadros por segundo e tudo em português.
+Melhorias para jogar o Castlevania de Nintendo 64 no PC como um jogo atual: câmera livre, mira moderna, especiais, minimapa, widescreen de verdade, 60 quadros por segundo e tudo em português. Prefere como era em 1999? O **ORIGINAL MODE** desliga as melhorias com um clique.
 
 Projeto de fã, gratuito, feito por **Toca do Tatu** ([@Toca_Tatu](https://www.youtube.com/@Toca_Tatu)) em cima do [CV64 Recomp](https://github.com/spacefarergames/CV64-Recomp), da **Spacefarer Retro Remasters**.
 
 > **A ROM não está aqui e não será fornecida.** Você precisa da sua, tirada do seu próprio cartucho: **Castlevania (USA), versão 1.0**. [Veja os detalhes](#qual-rom-usar).
 
-**Nesta página:** [Qual ROM usar](#qual-rom-usar) · [Instalação](#instalação) · [Problemas comuns](#problemas-comuns) · [Melhorias](#melhorias) · [Controles](#controles) · [Compilar](#compilar) · [Créditos](#créditos-e-licença)
+**Nesta página:** [Qual ROM usar](#qual-rom-usar) · [Instalação](#instalação) · [Meu antivírus acusou](#meu-antivírus-acusou-o-instalador) · [Problemas comuns](#problemas-comuns) · [Novidades da 1.1](#novidades-da-versão-11) · [Melhorias](#melhorias) · [ORIGINAL MODE](#original-mode) · [Controles](#controles) · [Compilar](#compilar) · [Créditos](#créditos-e-licença)
 
 ## Qual ROM usar
 
@@ -56,15 +56,51 @@ Baixe o instalador novo e instale na **mesma pasta**. Suas configurações e seu
 
 Abra o `Desinstalar.exe`, na pasta do jogo. Ele tira só o que foi instalado. O progresso salvo não é apagado: fica em `%APPDATA%\Mupen64Plus\save`.
 
+### Meu antivírus acusou o instalador
+
+É provável que aconteça, e preferimos avisar antes. Em 01/01/2027 enviamos o `Instalar.exe` da versão 1.1 ao VirusTotal: **12 de 70 antivírus acusaram**, entre eles o da Microsoft (o Defender, que já vem no Windows), Kaspersky, Malwarebytes e Symantec. Avast, Avira e BitDefender, por exemplo, não acusaram. [Veja o resultado completo](https://www.virustotal.com/gui/file/7e03976af8916baa0d27ed51489040ccb387f00ed819baaa971678ccea70bdc7).
+
+Os alertas são quase todos genéricos ou de inteligência artificial, como `Trojan:Win32/Wacatac.B!ml` e `HEUR:Trojan.Win32.Generic`: apontam suspeita pelo jeito do programa. Revisamos o código do instalador e não achamos nada malicioso. Acreditamos que seja alarme falso, mas a decisão de instalar é sua. Os motivos mais prováveis:
+
+- **Não tem assinatura digital.** O certificado é pago, e este é um projeto gratuito de fã.
+- **Ele monta um programa no seu PC.** O jogo vem sem a ROM, e o instalador coloca a sua dentro do executável. Programas que alteram outros programas costumam levantar suspeita.
+- **É novo e pouco baixado**, então o antivírus ainda não o conhece.
+
+O que fizemos a respeito:
+
+- O instalador é pequeno e os dados ficam à vista, no `Dados.zip` ao lado dele. Dá para abrir e ver tudo o que será instalado.
+- O instalador não acessa a internet sozinho, não mexe no registro e não se coloca para iniciar com o Windows.
+- O código do instalador está aqui, em [`modding/instalador/instalador.cs`](modding/instalador/instalador.cs).
+
+Se ficar na dúvida:
+
+1. Baixe só pela página de **Releases** deste projeto. Para conferir se o arquivo é o nosso, o SHA-256 do `Instalar.exe` 1.1 é `7e03976af8916baa0d27ed51489040ccb387f00ed819baaa971678ccea70bdc7`.
+2. Envie o `Instalar.exe` ao [VirusTotal](https://www.virustotal.com) e compare com o resultado acima.
+3. Peça uma nova análise à [Microsoft](https://www.microsoft.com/wdsi/filesubmission) ou à [Kaspersky](https://opentip.kaspersky.com). Isso ajuda todo mundo.
+4. Se preferir, [compile você mesmo](#compilar).
+
+Se não se sentir seguro, não instale.
+
 ### Problemas comuns
 
 | O que aconteceu | O que fazer |
 |---|---|
 | "É Castlevania, mas de outra versão ou com alteração" | A ROM precisa ser a americana 1.0. Compare com a [tabela](#qual-rom-usar) |
 | "Este arquivo não é a ROM certa: ela tem 12 MB" | Provavelmente ainda está compactada. Extraia o `.zip` e tente de novo |
+| O `Instalar.exe` sumiu depois de extrair | Provavelmente foi o antivírus. Veja [Meu antivírus acusou](#meu-antivírus-acusou-o-instalador) |
 | O instalador pede para fechar o jogo | Feche o jogo e o launcher que estão abertos nessa pasta |
 | O jogo não abre ou a tela fica preta | Atualize o driver da placa de vídeo |
 | O jogo está pesado | No launcher, diminua a resolução interna e a suavização, que são o que mais pesa na placa |
+
+## Novidades da versão 1.1
+
+- **[ORIGINAL MODE](#original-mode):** jogue como no Nintendo 64, com um botão para ligar e desligar.
+- **Controle de Nintendo 64:** um assistente no launcher configura um botão de cada vez.
+- **Descer das plataformas com segurança**, sem cair.
+- **Corrigido:** o personagem ficava invisível depois de passar por uma porta.
+- **Corrigido:** segurar a mira enquanto a porta abria prendia o personagem nela.
+- **Corrigido:** a porta fechada tampava o personagem na câmera 3D.
+- **Placas de câmera** ("Visão Ação" e "Visão Batalha") agora em português.
 
 ## Melhorias
 
@@ -86,6 +122,7 @@ Abra o `Desinstalar.exe`, na pasta do jogo. Ele tira só o que foi instalado. O 
 ### Movimento
 - **Corrida rápida**, com a postura do personagem inclinada para a frente.
 - **Andar devagar sem cair:** o personagem para na beirada das plataformas.
+- **Descer com segurança:** andando devagar na beira, aperte o botão de usar. Na plataforma alta ele se pendura e solta; na baixa, dá um pulinho.
 
 ### Imagem
 - **Widescreen de verdade:** mostra mais cenário dos lados, em vez de esticar a imagem 4:3.
@@ -113,10 +150,44 @@ Abra o `Desinstalar.exe`, na pasta do jogo. Ele tira só o que foi instalado. O 
 ### Desempenho e correções
 - Menos lentidão nas cenas pesadas do N64.
 - Som refeito para reduzir estalos e engasgos.
+- Portas corrigidas: o personagem não some mais nem fica preso nelas.
 - Correção de travamentos e falhas ao fechar o jogo e trocar de fase.
 
 ### Launcher
-- Vídeo, som, câmera, controles, minimapa, idioma e cheats em um só lugar, com as configurações salvas entre uma partida e outra.
+- Vídeo, som, câmera, controles, minimapa, idioma, cheats e [ORIGINAL MODE](#original-mode) em um só lugar, com as configurações salvas entre uma partida e outra.
+
+## ORIGINAL MODE
+
+Uma página do launcher para jogar como no Nintendo 64. Ao ligar, saem todas as melhorias: câmera, barra de vida, modelos, texturas e comandos voltam a ser os originais, com 30 quadros por segundo e as lentidões da época. Ao desligar, tudo volta **como você tinha deixado**.
+
+Cada item abaixo é opcional:
+
+| Opção | Escolhas |
+|---|---|
+| Tradução para português | ligada ou desligada |
+| Texturas em HD | ligadas ou desligadas |
+| Resolução | original (240p) até 8x |
+| Tirar o serrilhado | desligado, FXAA ou MSAA 2x, 4x e 8x |
+| Formato da tela | 4:3 com faixas pretas, esticado ou widescreen de verdade |
+
+### Controle de Nintendo 64
+
+Ligue o controle por um adaptador USB, ou use um compatível com PC, e clique em **Configurar**. O assistente mostra o desenho do controle, pede um botão por vez e diz o que cada um faz no jogo. Depois dá para testar os botões no desenho e ajustar a **zona morta** e a **sensibilidade** do analógico.
+
+| Nintendo 64 | Ação |
+|---|---|
+| Analógico | andar e correr |
+| A | pular |
+| B | atacar |
+| Z | agachar |
+| R | travar a mira |
+| C para cima | mudar a câmera |
+| C para baixo | usar a arma secundária |
+| C para a esquerda | ataque curto |
+| C para a direita | pegar itens, abrir portas |
+| Start | pausa e itens |
+
+Sem controle de N64, um controle comum funciona nos lugares mais parecidos. O assistente foi testado com um controle simulado; se o seu não funcionar, conte em **Issues** qual é o modelo.
 
 ## Controles
 

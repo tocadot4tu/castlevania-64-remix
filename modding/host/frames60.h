@@ -127,7 +127,7 @@ static void __cdecl HookedUpdate(void) {
 static void F6HookSlot() {
     if (s_f6.ready) return; GfxFn volatile* t = (GfxFn volatile*)(s_exe_base + RVA_CORE_GFX_TABLE);
     if (t[4] != (GfxFn)(s_exe_base + 0xA55C0) || t[9] != (GfxFn)(s_exe_base + 0xA58C0)) return;
-    std::string host = std::string(s_game_dir) + "\\mods\\host.ini"; s_f6.on = GetPrivateProfileIntA("Pacing", "smooth_60", 1, host.c_str()) != 0; char e[8]; if (GetEnvironmentVariableA("CV64_NO60", e, sizeof e)) s_f6.on = false;
+    std::string host = std::string(s_game_dir) + "\\mods\\host.ini"; s_f6.on = !s_orig && GetPrivateProfileIntA("Pacing", "smooth_60", 1, host.c_str()) != 0; char e[8]; if (GetEnvironmentVariableA("CV64_NO60", e, sizeof e)) s_f6.on = false;
     if (GetPrivateProfileIntA("FrameBuffer", "buffer_swap_mode", 0, (std::string(s_game_dir) + "\\patches\\cv64_graphics.ini").c_str())) s_f6.on = false;   /* shows only new scenes */
     HudLayoutInit(host.c_str());
     s_origDList = t[4]; s_origUpdate = t[9]; s_f6.ready = true;

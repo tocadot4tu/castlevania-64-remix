@@ -817,11 +817,12 @@ static volatile bool s_running;
 static int StyleKey() { return cs.key; }
 static bool s_timingDirty = true;   /* mod.ini was read: the special timing must be taken again */
 static void ShotFrame(int W, int H);
+static void DrawDescendHint(int W, int H);
 static void DrawReticle(int width, int height, void*) {
     struct Last { int w, h; ~Last() { ShotFrame(w, h); } } last{ width, height };   /* after everything else */
     DrawCarrieFx(width, height);
     if (!DrawHudBar(width, height)) DrawMeter(width, height);
-    DrawMinimap(width, height); DrawBlockedX(width, height); DrawTarget(width, height); DrawTutorial(width, height); DrawToast(width, height); DrawTitleQuit(width, height); DrawButtonPage(width, height); DrawMenuKeys(width, height);
+    DrawMinimap(width, height); DrawBlockedX(width, height); DrawTarget(width, height); DrawTutorial(width, height); DrawDescendHint(width, height); DrawToast(width, height); DrawTitleQuit(width, height); DrawButtonPage(width, height); DrawMenuKeys(width, height);
     {   /* test: CV64_THREADS=1 logs every game thread's saved pc/ra twice a second (finds hangs) */
         static int th = -1; static ULONGLONG last; static int count;
         if (th < 0) { char e[8]; th = GetEnvironmentVariableA("CV64_THREADS", e, sizeof(e)) ? 1 : 0; }
@@ -1027,6 +1028,40 @@ static uint32_t FindNodeOfType(uint8_t* ram, uint32_t m, uint16_t type, int dept
  * when the node type allows it (0x0400) and the flag applies it (0x0800). Every node
  * of the player's hierarchy gets that while the camera is close; the original type,
  * flags and colour come back after. */
+/* The player is opening a door (flag 0x40 from the use button to the last step, or the camera's own door view): the game walks
+ * him through along his body's direction. Nothing here may turn, pause or aim him meanwhile, or he misses the door. */
+static bool DoorOpening(uint8_t* ram) {
+    static ULONGLONG since; uint32_t pd = cv64_rd32(ram, ADDR_PTR_PLAYER_DATA), cd = cv64_rd32(ram, ADDR_CAMERA_MGR + 0x34);
+    bool on = cv64_addr_ok(pd, 0x80) && ((cv64_rd32(ram, pd + 4) & 0x40) || (cv64_addr_ok(cd, 8) && cv64_rd32(ram, cd) == 3));
+    ULONGLONG n = GetTickCount64(); if (!on) { since = 0; return false; } if (!since) { since = n; static int lg; if (lg++ < 60) api->Log("free_camera", "door: opening, aim and lock wait"); }
+    return n - since < 15000;      /* never longer: a flag left behind must not take the aim away */
+}
+/* A door standing between the free camera and the player (he has just walked through, the view follows from behind) is not
+ * drawn until it is out of the way. The game sets a door's hide bit itself every frame, so its display list is pointed at
+ * its own end instead: nothing is drawn, the door stays solid. */
+struct DoorHid { uint32_t o, m, dl, end; };
+static uint32_t DoorDlEnd(uint8_t* ram, uint32_t m) {
+    uint32_t dl = cv64_rd32(ram, m + 0x34), fid = cv64_rd32(ram, m + 0x3C); if ((dl >> 24 & 0x0F) != 6 || fid == 0 || fid > 0x200) return 0;
+    uint32_t base = cv64_rd32(ram, 0x80387DB8u + fid * 4); if (!cv64_addr_ok(base, 0x100)) return 0;
+    for (uint32_t off = dl & 0x00FFFFFFu, k = 0; k < 800 && cv64_addr_ok(base + off, 8); ++k, off += 8) if (cv64_rd32(ram, base + off) == 0xDF000000u && cv64_rd32(ram, base + off + 4) == 0) return 0x06000000u | off;   /* without 0x40000000: that bit means "address of a list of lists" */
+    return 0;
+} static DoorHid s_doorHid[8]; static int s_doorHidN; static bool s_doorCalled;
+static void DoorSee(uint8_t* ram, const float* eye, const float* pl) {
+    DoorHid keep[8]; int kn = 0;
+    if (eye && !DoorOpening(ram)) for (int i = 0; i < 384 && kn < 8; ++i) {
+        uint32_t o = 0x80342060u + (uint32_t)i * 0x74u; if ((cv64_rd16(ram, o) & 0x7FF) != 0x18D) continue;
+        uint32_t m = cv64_rd32(ram, o + 0x24), c = cv64_rd32(ram, o + 0x70); if (!cv64_addr_ok(m, 0x60) || !cv64_addr_ok(c, 0x10)) continue;
+        float x = cv64_rdf(ram, m + 0x40), y = cv64_rdf(ram, m + 0x44), z = cv64_rdf(ram, m + 0x48), a = (int16_t)cv64_rd16(ram, c + 0x0C) * 3.14159265f / 32768.0f, nx = sinf(a), nz = cosf(a);
+        float de = (eye[0] - x) * nx + (eye[2] - z) * nz, dp = (pl[0] - x) * nx + (pl[2] - z) * nz; if (de * dp >= 0 || fabsf(pl[1] - y) > 45) continue;
+        DoorHid h = {}; for (int k = 0; k < s_doorHidN; ++k) if (s_doorHid[k].o == o && s_doorHid[k].m == m) h = s_doorHid[k];
+        float t = de / (de - dp), hx = eye[0] + (pl[0] - eye[0]) * t - x, hz = eye[2] + (pl[2] - eye[2]) * t - z, lim = h.m ? 30.0f : 24.0f; if (hx * hx + hz * hz > lim * lim) continue;
+        if (!h.m) { h = { o, m, cv64_rd32(ram, m + 0x34), DoorDlEnd(ram, m) }; static int lg; if (lg++ < 40) api->Log("free_camera", "door: in front of the view, not drawn (list %08X end %08X)", h.dl, h.end); if (!h.end) continue; cv64_wr32(ram, m + 0x34, h.end); }
+        keep[kn++] = h;
+    }
+    for (int k = 0; k < s_doorHidN; ++k) { bool still = false; for (int j = 0; j < kn; ++j) if (keep[j].m == s_doorHid[k].m) still = true; const DoorHid& h = s_doorHid[k];
+        if (!still && (cv64_rd16(ram, h.o) & 0x7FF) == 0x18D && cv64_rd32(ram, h.o + 0x24) == h.m && cv64_rd32(ram, h.m + 0x34) == h.end) cv64_wr32(ram, h.m + 0x34, h.dl); }
+    for (int j = 0; j < kn; ++j) s_doorHid[j] = keep[j]; s_doorHidN = kn;
+}
 struct FadeNode { uint32_t m; uint16_t type, flags; uint32_t prim, env; };
 static FadeNode s_fade[96];
 static int s_fadeN, s_fadeAlpha = 255;
@@ -1090,7 +1125,7 @@ static void FadeRestore(uint8_t* ram) {
     for (int i = 0; i < s_fadeN; ++i) {
         uint32_t m = s_fade[i].m;
         if (!cv64_addr_ok(m, 0x60)) continue;
-        cv64_wr16(ram, m, s_fade[i].type);
+        cv64_wr16(ram, m, (uint16_t)((s_fade[i].type & 0x7FFF) | (cv64_rd16(ram, m) & 0x8000)));   /* hidden or not is the game's business: doors hide him and show him again while the fade is on */
         cv64_wr16(ram, m + 2, s_fade[i].flags);
         cv64_wr32(ram, m + 0x14, s_fade[i].prim);
         cv64_wr32(ram, m + 0x18, s_fade[i].env);
@@ -1879,6 +1914,7 @@ static struct {
     bool darkSaved; uint32_t bg0; uint16_t fogN0, fogF0;
 } sp;
 static bool SpecialOn() { return sp.on; }
+static bool s_descOn;   /* climbing down an edge (descend.h) */
 static void SpCollect(uint8_t* ram, uint32_t m, int depth, int* budget) {
     while (cv64_addr_ok(m, 0x60) && (*budget)-- > 0 && sp.n < 96) {
         SpNode& d = sp.nodes[sp.n++];
@@ -2507,6 +2543,7 @@ static bool SpecialUpdate(uint8_t* ram, uint32_t* keys, bool ok, float camEx, fl
         }
     }
     static bool testStart = GetEnvironmentVariableA("CV64_SPECIAL_DELAY", nullptr, 0) > 0;
+    if (DoorOpening(ram)) req = 0;
     {   /* special bar: visible with the HUD, fills while playing */
         static LONGLONG last; LONGLONG now, fq; QueryPerformanceCounter((LARGE_INTEGER*)&now); QueryPerformanceFrequency((LARGE_INTEGER*)&fq);
         float dt = last ? (float)(now - last) / (float)fq : 0.0f; last = now; if (dt > 0.25f) dt = 0.25f;
@@ -2551,7 +2588,7 @@ static bool SpecialUpdate(uint8_t* ram, uint32_t* keys, bool ok, float camEx, fl
     uint32_t root = cv64_addr_ok(pd, 0x10) ? cv64_rd32(ram, pd + PD_MODEL) : 0;
     if (sp.on && (!ok || root != sp.root || !cv64_addr_ok(root, 0x60))) { SpecialStop(ram); return false; }
     if (!sp.on) {
-        if (!req || !ok || !cv64_addr_ok(root, 0x60)) return false;
+        if (!req || s_descOn || !ok || !cv64_addr_ok(root, 0x60)) return false;
         if (!cfg.special_pose[s_char == 1 ? 1 : 0][0]) { api->Log("free_camera", "special: no pose for this character yet"); return false; }
         SpTimingApply();
         sp.on = true; sp.root = root; s_meter = 0.0f;   /* the bar is spent */
@@ -2953,7 +2990,7 @@ static void SprintUpdate(uint8_t* ram, uint32_t pdD, int rawSX, int rawSY, float
         static bool padRun, l3Was; PadNow pn; bool pad = PadState(&pn), l3 = pad && (pn.btn & 0x40) && !(pn.btn & 0x80); if (l3 && !l3Was) padRun = !padRun; l3Was = l3; if (!pad || rawSX * rawSX + rawSY * rawSY < 40 * 40) padRun = false;   /* controller: one click of the left stick runs until it is let go */
         bool key = force || padRun || (cfg.run_key && GameHasFocus() && (GetAsyncKeyState(cfg.run_key) & 0x8000));
         bool slow = (PadActs() & PADA_WALK) || (cfg.walk_key && GameHasFocus() && (GetAsyncKeyState(cfg.walk_key) & 0x8000));
-        bool want = key && !slow && cfg.run_speed > 1.0f && !aimHeld && !st.dodgeStart && (force || rawSX * rawSX + rawSY * rawSY > 60 * 60);
+        bool want = key && !slow && !DoorOpening(ram) && cfg.run_speed > 1.0f && !aimHeld && !st.dodgeStart && (force || rawSX * rawSX + rawSY * rawSY > 60 * 60);
         st.sprint += ((want ? 1.0f : 0.0f) - st.sprint) * (1.0f - expf((want ? -6.0f : -10.0f) * dt)); if (!want && st.sprint < 0.02f) st.sprint = 0;
         if (st.dodgeStart || aimHeld) st.sprint = 0;
         s_running = want && st.sprint > 0.5f;
@@ -3323,6 +3360,8 @@ static void OnInput(int control, uint32_t* keys, void*) {
       if (over) { s_fadeN = 0; s_fadeCalled = false; s_meterShow = 0; st.active = false; st.textHidden = 0; CamDbg("game over"); return; } }
     if (!s_fadeCalled && s_fadeN) PlayerFade(ram, 255);   /* camera released: show the player again */
     s_fadeCalled = false;
+    if (!s_doorCalled && s_doorHidN) DoorSee(ram, nullptr, nullptr);
+    s_doorCalled = false;
 
     uint32_t mgr = ADDR_CAMERA_MGR;
     uint32_t data = cv64_rd32(ram, mgr + 0x34);
@@ -3343,9 +3382,10 @@ static void OnInput(int control, uint32_t* keys, void*) {
     float gameYaw = atan2f(dx, dz) / DEG;
     float gamePitch = atan2f(dy, flat) / DEG;
 
-    bool aimNow = cfg.aim_enabled && (st.test_aim || (AimButtonDown() && GameHasFocus()));
+    const bool door = DoorOpening(ram);
+    bool aimNow = !door && cfg.aim_enabled && (st.test_aim || (AimButtonDown() && GameHasFocus()));
     /* The game's own fixed cameras: modes 4..20 are written by hand for one place each
-     * (platforms, lifts, towers), states 4/6/7 are doors, reading and "look at this". */
+     * (platforms, lifts, towers), states 4/6/7 are reading and "look at this", state 3 is the view through a door. */
     StyleUpdate(ram, data, *keys, hookOk && !cutscene && menu == 0);
     uint32_t camState = cv64_rd32(ram, data), camMode = cv64_rd32(ram, data + 4); s_fixedZone = camMode >= 4 && camMode <= 20;
     static uint32_t s_camLast = 0xFFFFFFFFu;
@@ -3364,6 +3404,7 @@ static void OnInput(int control, uint32_t* keys, void*) {
         if (cfg.fixed_return > 0 && (mm > 3 || sx0 * sx0 + sy0 * sy0 > 0.06f || aimNow)) s_fixFreeUntil = tn + (ULONGLONG)(cfg.fixed_return * 1000.0f);
         if (LockWantsCamera(ram, *keys)) s_fixFreeUntil = max(s_fixFreeUntil, tn + 300); if (tn < s_fixFreeUntil) fixedCam = false;
     } else if (!fixedCam) s_fixFreeUntil = 0;
+    if (camState == 3) fixedCam = true;      /* the game hides him and looks through the door: our view would show an empty spot */
     if (fixedCam && !s_fixWas && st.active) { s_fixGlide = GetTickCount64();
         for (int i = 0; i < 3; ++i) { s_fixFrom[i] = cv64_rdf(ram, ADDR_HOOK_EYE + i * 4); s_fixFrom[3 + i] = cv64_rdf(ram, ADDR_HOOK_AT + i * 4); } }
     s_fixWas = fixedCam; if (!fixedCam) s_fixGlide = 0;
@@ -3392,7 +3433,7 @@ static void OnInput(int control, uint32_t* keys, void*) {
         cv64_wr32(ram, ADDR_WHIP, 0);
         st.reticle = false;
         if (fixedCam && s_fixGlide && hookOk && !cutscene && menu == 0 && !firstPerson) {   /* glide into the fixed view */
-            float k = (float)(GetTickCount64() - s_fixGlide) / 700.0f;
+            float k = (float)(GetTickCount64() - s_fixGlide) / (camState == 3 ? 200.0f : 700.0f);
             if (k < 1.0f) { k = k * k * (3.0f - 2.0f * k); const float g[6] = { ex, ey, ez, ax, ay, az };
                 for (int i = 0; i < 3; ++i) { cv64_wrf(ram, ADDR_HOOK_EYE + i * 4, s_fixFrom[i] + (g[i] - s_fixFrom[i]) * k);
                                               cv64_wrf(ram, ADDR_HOOK_AT + i * 4, s_fixFrom[3 + i] + (g[3 + i] - s_fixFrom[3 + i]) * k); }
@@ -3441,7 +3482,7 @@ static void OnInput(int control, uint32_t* keys, void*) {
     st.yaw = WrapDeg(st.yaw);
 
     /* --- aim mode (over the shoulder): hold the right mouse button --- */
-    bool aimHeld = cfg.aim_enabled && (st.test_aim || (AimButtonDown() && GameHasFocus()));
+    bool aimHeld = !door && cfg.aim_enabled && (st.test_aim || (AimButtonDown() && GameHasFocus()));
     TurnAroundLimit(ram, aimHeld && cfg.aim_no_turn != 0);
     if (cfg.aim_lock_wheel) GameLockEnable(ram, !aimHeld);
 
@@ -3686,6 +3727,7 @@ static void OnInput(int control, uint32_t* keys, void*) {
             a = 255.0f + (cfg.fade_alpha - 255.0f) * t;
         }
         PlayerFade(ram, (int)lroundf(a));
+        const float eyeD[3] = { ex2, ey2, ez2 }, plD[3] = { fax, fay, faz }; DoorSee(ram, eyeD, plD); s_doorCalled = true;
     }
 
     float* pos = (float*)(ExePtr(RVA_CAMPATCH_STATE) + ST_POSITION);
@@ -4278,7 +4320,7 @@ extern "C" __declspec(dllexport) int CV64Mod_Init(const CV64ModAPI* a, const cha
       if (f[0] && !(f[1] == ':' || f[0] == '\\')) snprintf(cfg.special_scream, sizeof(cfg.special_scream), "%s\\%s", dir, f);
       else snprintf(cfg.special_scream, sizeof(cfg.special_scream), "%s", f); }
     tut.enabled = IniI(ini, "Tutorial", "enabled", 1); snprintf(tut.file, sizeof tut.file, "%s\\tutorial_visto.ini", dir); tut.hold = IniF(ini, "Tutorial", "seconds", 6.0f);
-    { char h[MAX_PATH]; snprintf(h, sizeof h, "%s\\..\\host.ini", dir); ledge.key = cfg.walk_key = GetPrivateProfileIntA("Keys", "walk_key", VK_LCONTROL, h); cfg.run_key = GetPrivateProfileIntA("Keys", "run_key", VK_SHIFT, h); } cfg.run_speed = IniF(ini, "Movement", "run_speed", 1.4f); cfg.run_lean = IniF(ini, "Movement", "run_lean", 14.0f); ledge.on = IniI(ini, "Movement", "walk_no_fall", 1); ledge.drop = IniF(ini, "Movement", "walk_drop", 16.0f);
+    { char h[MAX_PATH]; snprintf(h, sizeof h, "%s\\..\\host.ini", dir); ledge.key = cfg.walk_key = GetPrivateProfileIntA("Keys", "walk_key", VK_LCONTROL, h); cfg.run_key = GetPrivateProfileIntA("Keys", "run_key", VK_SHIFT, h); } cfg.run_speed = IniF(ini, "Movement", "run_speed", 1.4f); cfg.run_lean = IniF(ini, "Movement", "run_lean", 14.0f); ledge.on = IniI(ini, "Movement", "walk_no_fall", 1); ledge.drop = IniF(ini, "Movement", "walk_drop", 16.0f); dcfg.on = IniI(ini, "Movement", "safe_descend", 1); dcfg.maxDrop = IniF(ini, "Movement", "descend_max", 100.0f); dcfg.hang = IniF(ini, "Movement", "descend_hang", 0.55f); { char e[16]; if (GetEnvironmentVariableA("CV64_DESCMAX", e, 16)) dcfg.maxDrop = (float)atof(e); }
     SecInit(dir, ini);
     kill.base = IniF(ini, "SpecialBar", "kill_percent", 5.0f) * 0.01f; kill.perLife = IniF(ini, "SpecialBar", "kill_per_life", 0.05f) * 0.01f; kill.lo = IniF(ini, "SpecialBar", "kill_min", 4.0f) * 0.01f; kill.hi = IniF(ini, "SpecialBar", "kill_max", 12.0f) * 0.01f; kill.boss = IniF(ini, "SpecialBar", "boss_percent", 60.0f) * 0.01f;
     tut.skip = IniI(ini, "Tutorial", "skip_key", VK_BACK);

@@ -3,13 +3,14 @@
  *  - KillMeter: the special bar fills with the enemies he kills;
  *  - TutContext: tells the tutorial what is around the player, so each hint shows when it is useful. */
 static struct { int on, key; float drop; } ledge;
-struct LgTri { float o[9]; };
+struct LgTri { float o[9]; uint8_t v; };   /* v: what the floor is; 0x80 = deadly fall, 0xA2 = lava */
 static LgTri s_lgT[4000]; static int s_lgN; static bool s_lgWalls;   /* walls too, for the sight test */
-static bool LgKind(uint16_t t) { t >>= 8; return t == 1 || (s_lgWalls && t == 2); }
+static uint8_t s_lgCur, s_lgHit;   /* kind of the triangle being read, and of the floor LgFloor found last */
+static bool LgKind(uint16_t t) { s_lgCur = (uint8_t)t; t >>= 8; return t == 1 || (s_lgWalls && t == 2); }
             /* floor triangles near the player (input thread only) */
 static void LgAdd(const float* o, float px, float pz, float r) {
     if (s_lgN >= 4000) return; float x0 = min(o[0], min(o[3], o[6])), x1 = max(o[0], max(o[3], o[6])), z0 = min(o[2], min(o[5], o[8])), z1 = max(o[2], max(o[5], o[8]));
-    if (x0 > px + r || x1 < px - r || z0 > pz + r || z1 < pz - r) return; memcpy(s_lgT[s_lgN++].o, o, sizeof(float) * 9);
+    if (x0 > px + r || x1 < px - r || z0 > pz + r || z1 < pz - r) return; s_lgT[s_lgN].v = s_lgCur; memcpy(s_lgT[s_lgN++].o, o, sizeof(float) * 9);
 }
 static void LgCollect(uint8_t* ram, float px, float pz, float r) {
     s_lgN = 0; static bool placed[0x100]; memset(placed, 0, sizeof placed); float o[9];
@@ -32,10 +33,10 @@ static void LgCollect(uint8_t* ram, float px, float pz, float r) {
 }
 /* the highest floor under (x, z) that is not above top; -1e9 when there is none */
 static float LgFloor(float x, float z, float top) {
-    float best = -1e9f;
+    float best = -1e9f; s_lgHit = 0;
     for (int i = 0; i < s_lgN; ++i) { const float* o = s_lgT[i].o; float d = (o[5] - o[8]) * (o[0] - o[6]) + (o[6] - o[3]) * (o[2] - o[8]); if (fabsf(d) < 1e-3f) continue;
         float a = ((o[5] - o[8]) * (x - o[6]) + (o[6] - o[3]) * (z - o[8])) / d, b = ((o[8] - o[2]) * (x - o[6]) + (o[0] - o[6]) * (z - o[8])) / d, c = 1 - a - b; if (a < -0.002f || b < -0.002f || c < -0.002f) continue;
-        float y = a * o[1] + b * o[4] + c * o[7]; if (y <= top && y > best) best = y; }
+        float y = a * o[1] + b * o[4] + c * o[7]; if (y <= top && y > best) { best = y; s_lgHit = s_lgT[i].v; } }
     return best;
 }
 /* how many surfaces of the stage the line a -> b crosses (LgCollect with s_lgWalls first) */
@@ -60,6 +61,7 @@ static bool LgDrop(const float* p, float dx, float dz, float reach) {
 }
 static void LedgeGuard(uint8_t* ram, uint32_t* keys) {
     bool tilt = false; if (InputStyle() != 4) { PadNow pn; int tx = cv64_keys_get_x(*keys), ty = cv64_keys_get_y(*keys); tilt = PadState(&pn) && tx * tx + ty * ty < 50 * 50; }   /* controller: the stick tilted a little is the slow walk */
+    if (DoorOpening(ram)) return;
     if (!ledge.on || !(tilt || (ledge.key && (GetAsyncKeyState(ledge.key) & 0x8000) && GameHasFocus())) || st.dodgeStart || sp.on || cv64_rd16(ram, ADDR_SYS_CURRENT_MENU)) return;
     int sx = cv64_keys_get_x(*keys), sy = cv64_keys_get_y(*keys); float m = sqrtf((float)(sx * sx + sy * sy)); if (m < 4) return;
     float p[3], v[3]; if (!LgPlayer(ram, p, v)) return; float yaw = s_mmYaw * DEG, ux = sx / m, uy = sy / m, dx = cosf(yaw) * ux - sinf(yaw) * uy, dz = -sinf(yaw) * ux - cosf(yaw) * uy, sp_ = sqrtf(v[0] * v[0] + v[2] * v[2]);
@@ -67,6 +69,7 @@ static void LedgeGuard(uint8_t* ram, uint32_t* keys) {
     float reach = 5.0f + sp_ * 7.0f; bool stop = LgDrop(p, dx, dz, reach); if (!stop && sp_ > 0.2f) stop = LgDrop(p, v[0] / sp_, v[2] / sp_, 3.0f + sp_ * 6.0f) && v[0] * dx + v[2] * dz > 0;
     static bool was; static int logs; if (stop && !was && logs++ < 40) api->Log("free_camera", "ledge: held at (%.0f, %.0f, %.0f), %d floor triangles", p[0], p[1], p[2], s_lgN); was = stop; if (stop) *keys = cv64_keys_set_xy(*keys, 0, 0);
 }
+#include "descend.h"
 /* ---- special bar: every enemy killed adds a share by how tough it was; hurting a boss fills it too (taking his whole life
  * is worth boss_fill). What the special itself kills does not count. */
 #include "secret.h"
@@ -104,5 +107,5 @@ static void TutContext(uint8_t* ram, uint32_t keys) {
     if (keys & CV64_BTN_R_C) InterlockedOr(&s_tutDone, c & (TUT_USE | TUT_SAVE));
 }
 static void OnInputAfter(int control, uint32_t* keys, void*) {
-    if (control != 0) return; uint8_t* ram = api->GetRDRAM(); if (!ram) return; TutContext(ram, *keys); MeterMenu(ram); if (s_meterShow || sp.on) KillMeter(ram); SecretUpdate(ram, keys); MarkUpdate(ram); if (s_meterShow && s_freeOk) LedgeGuard(ram, keys);
+    if (control != 0) return; uint8_t* ram = api->GetRDRAM(); if (!ram) return; TutContext(ram, *keys); MeterMenu(ram); if (s_meterShow || sp.on) KillMeter(ram); SecretUpdate(ram, keys); MarkUpdate(ram); if (s_meterShow || ds.phase) DescendUpdate(ram, keys); if (s_meterShow && s_freeOk && !ds.phase) LedgeGuard(ram, keys);
 }

@@ -23,7 +23,7 @@ static class Pad {
     [DllImport(D, CallingConvention = C)] static extern int SDL_GameControllerGetAttached(IntPtr p); [DllImport(D, CallingConvention = C)] static extern IntPtr SDL_GameControllerName(IntPtr p); [DllImport(D, CallingConvention = C)] static extern int SDL_GameControllerGetType(IntPtr p);
     [DllImport(D, CallingConvention = C)] static extern ushort SDL_GameControllerGetVendor(IntPtr p); [DllImport(D, CallingConvention = C)] static extern byte SDL_GameControllerGetButton(IntPtr p, int b); [DllImport(D, CallingConvention = C)] static extern short SDL_GameControllerGetAxis(IntPtr p, int a); [DllImport(D, CallingConvention = C)] static extern void SDL_GameControllerUpdate();
     static readonly string[] Bot = { "a", "b", "x", "y", "back", null, null, "l3", "r3", "lb", "rb", "up", "down", "left", "right" };
-    static IntPtr pad; static bool on, bad; public static int Kind; public static string Name = ""; public static readonly HashSet<string> Down = new HashSet<string>();   /* Kind: 0 nenhum, 1 PlayStation, 2 Xbox, 3 Switch */
+    static IntPtr pad; static bool on, bad; public static int Kind; public static bool Start; public static string Name = ""; public static readonly HashSet<string> Down = new HashSet<string>(); public static readonly short[] Ax = new short[4];   /* Kind: 0 nenhum, 1 PlayStation, 2 Xbox, 3 Switch */
     public static void Stop() { Down.Clear(); Kind = 0; Name = ""; if (!on) return; if (pad != IntPtr.Zero) SDL_GameControllerClose(pad); pad = IntPtr.Zero; SDL_QuitSubSystem(0x2000); on = false; }
     public static void Read() {
         if (bad) return;
@@ -32,9 +32,117 @@ static class Pad {
             SDL_GameControllerUpdate(); Down.Clear(); if (pad != IntPtr.Zero && SDL_GameControllerGetAttached(pad) == 0) { SDL_GameControllerClose(pad); pad = IntPtr.Zero; Kind = 0; Name = ""; }
             if (pad == IntPtr.Zero) for (int i = 0; i < SDL_NumJoysticks() && pad == IntPtr.Zero; ++i) if (SDL_IsGameController(i) != 0 && (pad = SDL_GameControllerOpen(i)) != IntPtr.Zero) {
                 int t = SDL_GameControllerGetType(pad), v = SDL_GameControllerGetVendor(pad); Kind = v == 0x054C || t == 3 || t == 4 || t == 7 ? 1 : v == 0x057E || t == 5 || t >= 11 && t <= 13 ? 3 : 2; Name = Marshal.PtrToStringAnsi(SDL_GameControllerName(pad)) ?? ""; }
-            if (pad == IntPtr.Zero) return; for (int i = 0; i < Bot.Length; ++i) if (Bot[i] != null && SDL_GameControllerGetButton(pad, i) != 0) Down.Add(Bot[i]); if (SDL_GameControllerGetButton(pad, 20) != 0) Down.Add("back");
-            if (SDL_GameControllerGetAxis(pad, 4) > 12000) Down.Add("lt"); if (SDL_GameControllerGetAxis(pad, 5) > 12000) Down.Add("rt");
+            if (pad == IntPtr.Zero) return; for (int i = 0; i < Bot.Length; ++i) if (Bot[i] != null && SDL_GameControllerGetButton(pad, i) != 0) Down.Add(Bot[i]); Start = SDL_GameControllerGetButton(pad, 6) != 0; if (SDL_GameControllerGetButton(pad, 20) != 0) Down.Add("back");
+            for (int i = 0; i < 4; ++i) Ax[i] = SDL_GameControllerGetAxis(pad, i); if (SDL_GameControllerGetAxis(pad, 4) > 12000) Down.Add("lt"); if (SDL_GameControllerGetAxis(pad, 5) > 12000) Down.Add("rt");
         } catch (DllNotFoundException) { bad = true; } catch (BadImageFormatException) { bad = true; } catch (EntryPointNotFoundException) { bad = true; }
+    }
+}
+/* ---- controle do Nintendo 64: qualquer adaptador USB, lido direto (sem tabela de modelos). Cada controle vira uma linha em mods\host.ini [N64],
+ * com o mesmo formato que o jogo le: b3 = botao 3, h0:1 = direcional 0 lado 1, a2:0:32767 = eixo 2, em repouso 0, no fim 32767 ---- */
+static class Joy {
+    const string D = "SDL2"; const CallingConvention C = CallingConvention.Cdecl; [StructLayout(LayoutKind.Sequential)] struct G { public ulong A, B; }
+    [DllImport(D, CallingConvention = C)] static extern int SDL_InitSubSystem(uint f); [DllImport(D, CallingConvention = C)] static extern void SDL_QuitSubSystem(uint f); [DllImport(D, CallingConvention = C, CharSet = CharSet.Ansi)] static extern int SDL_SetHint(string n, string v);
+    [DllImport(D, CallingConvention = C)] static extern int SDL_NumJoysticks(); [DllImport(D, CallingConvention = C)] static extern IntPtr SDL_JoystickOpen(int i); [DllImport(D, CallingConvention = C)] static extern void SDL_JoystickClose(IntPtr j); [DllImport(D, CallingConvention = C)] static extern int SDL_JoystickGetAttached(IntPtr j);
+    [DllImport(D, CallingConvention = C)] static extern IntPtr SDL_JoystickName(IntPtr j); [DllImport(D, CallingConvention = C)] static extern int SDL_JoystickNumButtons(IntPtr j); [DllImport(D, CallingConvention = C)] static extern int SDL_JoystickNumAxes(IntPtr j); [DllImport(D, CallingConvention = C)] static extern int SDL_JoystickNumHats(IntPtr j);
+    [DllImport(D, CallingConvention = C)] static extern byte SDL_JoystickGetButton(IntPtr j, int b); [DllImport(D, CallingConvention = C)] static extern short SDL_JoystickGetAxis(IntPtr j, int a); [DllImport(D, CallingConvention = C)] static extern byte SDL_JoystickGetHat(IntPtr j, int h); [DllImport(D, CallingConvention = C)] static extern void SDL_JoystickUpdate();
+    [DllImport(D, CallingConvention = C)] static extern G SDL_JoystickGetGUID(IntPtr j); [DllImport(D, CallingConvention = C)] static extern void SDL_JoystickGetGUIDString(G g, byte[] b, int n);
+    public class Dev { public IntPtr H; public string Name, Guid; public int NB, NA, NH; public bool[] B; public short[] A; public byte[] T; }
+    public static readonly List<Dev> All = new List<Dev>(); static bool on, bad; static int look;
+    public static void Stop() { foreach (var d in All) SDL_JoystickClose(d.H); All.Clear(); if (on) SDL_QuitSubSystem(0x200); on = false; look = 0; }
+    public static void Read() {
+        if (bad) return;
+        try {
+            if (!on) { SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "0"); SDL_SetHint("SDL_JOYSTICK_RAWINPUT", "0"); SDL_SetHint("SDL_JOYSTICK_THREAD", "1"); if (SDL_InitSubSystem(0x200) != 0) { bad = true; return; } on = true; }
+            SDL_JoystickUpdate(); for (int i = All.Count - 1; i >= 0; --i) if (SDL_JoystickGetAttached(All[i].H) == 0) { SDL_JoystickClose(All[i].H); All.RemoveAt(i); look = 0; }
+            if (look++ % 15 == 0) for (int i = 0; i < SDL_NumJoysticks(); ++i) { var h = SDL_JoystickOpen(i); if (h == IntPtr.Zero) continue; if (All.Exists(q => q.H == h)) { SDL_JoystickClose(h); continue; }
+                var s = new byte[40]; SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(h), s, 40); var d = new Dev { H = h, Name = Marshal.PtrToStringAnsi(SDL_JoystickName(h)) ?? "Controle", Guid = Encoding.ASCII.GetString(s).TrimEnd('\0'), NB = Math.Max(0, SDL_JoystickNumButtons(h)), NA = Math.Max(0, SDL_JoystickNumAxes(h)), NH = Math.Max(0, SDL_JoystickNumHats(h)) };
+                d.B = new bool[d.NB]; d.A = new short[d.NA]; d.T = new byte[d.NH]; All.Add(d); }
+            foreach (var d in All) { for (int i = 0; i < d.NB; ++i) d.B[i] = SDL_JoystickGetButton(d.H, i) != 0; for (int i = 0; i < d.NA; ++i) d.A[i] = SDL_JoystickGetAxis(d.H, i); for (int i = 0; i < d.NH; ++i) d.T[i] = SDL_JoystickGetHat(d.H, i); }
+        } catch (DllNotFoundException) { bad = true; } catch (BadImageFormatException) { bad = true; } catch (EntryPointNotFoundException) { bad = true; }
+    }
+    /* quanto um controle gravado esta apertado agora: 0 a 1 (o analogico, tambem negativo) */
+    public static float Val(Dev d, string b) {
+        if (string.IsNullOrEmpty(b)) return 0; var p = b.Substring(1).Split(':'); int i, x = 0, y = 0; if (!int.TryParse(p[0], out i) || i < 0) return 0; if (p.Length > 1) int.TryParse(p[1], out x); if (p.Length > 2) int.TryParse(p[2], out y);
+        return b[0] == 'b' ? i < d.NB && d.B[i] ? 1 : 0 : b[0] == 'h' ? i < d.NH && (d.T[i] & x) != 0 ? 1 : 0 : b[0] == 'a' && i < d.NA && x != y ? (d.A[i] - x) / (float)(y - x) : 0;
+    }
+}
+static class N64 {
+    /* chave | nome | o que faz em Castlevania */
+    public static readonly string[] Btn = { "a|A|Pular", "b|B|Atacar", "z|Z|Agachar", "start|START|Pausa e itens", "l|L|Sem uso no jogo", "r|R|Travar a mira", "c_up|C para cima|Mudar a câmera", "c_down|C para baixo|Usar a arma secundária", "c_left|C para a esquerda|Ataque curto", "c_right|C para a direita|Pegar itens, abrir portas",
+        "d_up|Direcional para cima|Andar pelos menus", "d_down|Direcional para baixo|Andar pelos menus", "d_left|Direcional para a esquerda|Andar pelos menus", "d_right|Direcional para a direita|Andar pelos menus" };
+    public static void Stick(ref float x, ref float y, double dead, double sens) { double m = Math.Sqrt(x * x + y * y); if (m <= dead || m <= 0) { x = y = 0; return; } double k = (m - dead) / (1 - dead) * sens / m; x = (float)Math.Max(-1, Math.Min(1, x * k)); y = (float)Math.Max(-1, Math.Min(1, y * k)); }
+}
+/* o desenho do controle: acende o que esta apertado e o que o guia esta pedindo */
+class N64View : Control {
+    public readonly HashSet<string> Down = new HashSet<string>(); public string Ask = ""; public float SX, SY; public bool Table; public bool Blink;
+    public N64View() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); }
+    static System.Drawing.Drawing2D.GraphicsPath Rr(float x, float y, float w, float h, float r) { var p = new System.Drawing.Drawing2D.GraphicsPath(); p.AddArc(x, y, r * 2, r * 2, 180, 90); p.AddArc(x + w - r * 2, y, r * 2, r * 2, 270, 90); p.AddArc(x + w - r * 2, y + h - r * 2, r * 2, r * 2, 0, 90); p.AddArc(x, y + h - r * 2, r * 2, r * 2, 90, 90); p.CloseFigure(); return p; }
+    Color Mix(Color c, string k) { bool d = Down.Contains(k), a = Ask == k && Blink; return d ? Color.White : a ? Color.FromArgb(255, 214, 90) : c; }
+    void Dot(Graphics g, string k, float x, float y, float r, Color c, string t, Font f) { using (var b = new SolidBrush(Mix(c, k))) g.FillEllipse(b, x - r, y - r, r * 2, r * 2); using (var p = new Pen(Ask == k ? Color.FromArgb(255, 214, 90) : Color.FromArgb(40, 34, 36), Ask == k ? 3f : 1.5f)) g.DrawEllipse(p, x - r, y - r, r * 2, r * 2); if (t != "") using (var b = new SolidBrush(Down.Contains(k) || Ask == k && Blink ? Color.Black : Color.White)) { var s = g.MeasureString(t, f); g.DrawString(t, f, b, x - s.Width / 2 + .5f, y - s.Height / 2 + .5f); } }
+    void Slab(Graphics g, string k, float x, float y, float w, float h, string t, Font f) { using (var p = Rr(x, y, w, h, 4)) { using (var b = new SolidBrush(Mix(Color.FromArgb(92, 92, 98), k))) g.FillPath(b, p); using (var q = new Pen(Ask == k ? Color.FromArgb(255, 214, 90) : Color.FromArgb(40, 34, 36), Ask == k ? 3f : 1.5f)) g.DrawPath(q, p); } if (t != "") using (var b = new SolidBrush(Down.Contains(k) || Ask == k && Blink ? Color.Black : Color.White)) { var s = g.MeasureString(t, f); g.DrawString(t, f, b, x + (w - s.Width) / 2 + .5f, y + (h - s.Height) / 2 + .5f); } }
+    protected override void OnPaint(PaintEventArgs e) {
+        var g = e.Graphics; g.Clear(BackColor); g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+        using (var f = new Font("Segoe UI", 8f, FontStyle.Bold)) using (var body = new SolidBrush(Color.FromArgb(138, 138, 144))) using (var dark = new SolidBrush(Color.FromArgb(112, 112, 118))) {
+            Slab(g, "l", 38, 10, 66, 24, "L", f); Slab(g, "r", 196, 10, 66, 24, "R", f);
+            using (var p = Rr(26, 72, 56, 128, 27)) g.FillPath(body, p); using (var p = Rr(218, 72, 56, 128, 27)) g.FillPath(body, p); using (var p = Rr(120, 80, 60, 138, 29)) g.FillPath(dark, p); using (var p = Rr(22, 26, 256, 96, 46)) g.FillPath(body, p);
+            /* direcional */
+            Slab(g, "d_up", 59, 46, 16, 19, "", f); Slab(g, "d_down", 59, 79, 16, 19, "", f); Slab(g, "d_left", 41, 64, 19, 16, "", f); Slab(g, "d_right", 74, 64, 19, 16, "", f);
+            Dot(g, "start", 150, 56, 11, Color.FromArgb(178, 30, 34), "", f); using (var b = new SolidBrush(Color.White)) g.DrawString("START", f, b, 130, 30);
+            /* analogico */
+            bool st = Ask == "stick_right" || Ask == "stick_up"; using (var b = new SolidBrush(Color.FromArgb(70, 70, 76))) g.FillEllipse(b, 126, 88, 48, 48); using (var p = new Pen(st ? Color.FromArgb(255, 214, 90) : Color.FromArgb(40, 34, 36), st ? 3f : 1.5f)) g.DrawEllipse(p, 126, 88, 48, 48);
+            float ax = SX, ay = SY; if (st && Blink && Math.Abs(SX) + Math.Abs(SY) < .1f) { ax = Ask == "stick_right" ? 1 : 0; ay = Ask == "stick_up" ? 1 : 0; } using (var b = new SolidBrush(Math.Abs(SX) + Math.Abs(SY) > .05f ? Color.White : Color.FromArgb(196, 196, 200))) g.FillEllipse(b, 150 + ax * 14 - 11, 112 - ay * 14 - 11, 22, 22);
+            Slab(g, "z", 134, 172, 32, 26, "Z", f); using (var b = new SolidBrush(Color.FromArgb(158, 146, 138))) g.DrawString("(atrás)", f, b, 129, 219);
+            Dot(g, "b", 196, 82, 12, Color.FromArgb(28, 128, 70), "B", f); Dot(g, "a", 214, 105, 12, Color.FromArgb(40, 70, 180), "A", f);
+            var y = Color.FromArgb(206, 160, 20); Dot(g, "c_up", 240, 47, 9, y, "▲", f); Dot(g, "c_down", 240, 83, 9, y, "▼", f); Dot(g, "c_left", 222, 65, 9, y, "◄", f); Dot(g, "c_right", 258, 65, 9, y, "►", f);
+        }
+        if (Table) { int q = 0; using (var f = new Font("Segoe UI", 9f)) foreach (var s in new[] { "stick|Analógico|Andar e correr" }) { Line(g, f, q++, s); } using (var f = new Font("Segoe UI", 9f)) foreach (var s in N64.Btn) { if (s.StartsWith("d_") || s.StartsWith("l|")) continue; Line(g, f, q++, s); } }
+    }
+    void Line(Graphics g, Font f, int i, string s) { var p = s.Split('|'); bool d = p[0] == "stick" ? Math.Abs(SX) + Math.Abs(SY) > .05f : Down.Contains(p[0]); int y = 6 + i * 23; if (d) using (var b = new SolidBrush(Color.FromArgb(92, 30, 30))) g.FillRectangle(b, 296, y, Width - 302, 22);
+        TextRenderer.DrawText(g, p[1], f, new Rectangle(302, y, 118, 22), Color.FromArgb(214, 176, 92), TextFormatFlags.VerticalCenter | TextFormatFlags.Left); TextRenderer.DrawText(g, p[2], f, new Rectangle(420, y, Width - 424, 22), Color.FromArgb(232, 224, 212), TextFormatFlags.VerticalCenter | TextFormatFlags.Left); }
+}
+/* o guia: pede um controle de cada vez e grava no fim */
+class Guia : Form {
+    static readonly Color Back = Color.FromArgb(18, 14, 16), Gold = Color.FromArgb(214, 176, 92), Txt = Color.FromArgb(232, 224, 212), Dim = Color.FromArgb(158, 146, 138), Red = Color.FromArgb(140, 24, 28);
+    static readonly string[] Passo = Passos(); static string[] Passos() { var l = new List<string> { "stick_right|Analógico para a DIREITA|Empurre até o fim e solte.", "stick_up|Analógico para CIMA|Empurre até o fim e solte." }; foreach (var b in N64.Btn) { var p = b.Split('|'); l.Add(p[0] + "|" + p[1] + "|No jogo: " + p[2].ToLower() + "."); } return l.ToArray(); }
+    readonly N64View view = new N64View { Bounds = new Rectangle(24, 108, 300, 240), BackColor = Color.FromArgb(18, 14, 16) }; readonly Label top = new Label(), big = new Label(), sub = new Label(), note = new Label(); readonly Button back = new Button(), skip = new Button(), stop = new Button();
+    readonly System.Windows.Forms.Timer tm = new System.Windows.Forms.Timer { Interval = 20 }; Joy.Dev dev; int step = -1, tick, still; short[] rest; bool wait = true; int peakAx = -1, peak; public readonly Dictionary<string, string> Map = new Dictionary<string, string>(); public string DevGuid = "", DevName = "";
+    public int Step { get { return step; } }
+    void Btn(Button b, string t, int x, EventHandler h) { b.Text = t; b.FlatStyle = FlatStyle.Flat; b.Bounds = new Rectangle(x, 366, 130, 34); b.BackColor = Back; b.ForeColor = Gold; b.TabStop = false; b.Click += h; Controls.Add(b); }
+    public Guia() {
+        Text = "Controle do Nintendo 64"; BackColor = Back; ForeColor = Txt; ClientSize = new Size(640, 420); FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = MinimizeBox = false; ShowInTaskbar = false; StartPosition = FormStartPosition.CenterParent; Font = new Font("Segoe UI", 9f);
+        top.Bounds = new Rectangle(24, 16, 592, 22); top.ForeColor = Dim; big.Bounds = new Rectangle(24, 40, 592, 40); big.ForeColor = Gold; big.Font = new Font("Georgia", 18f, FontStyle.Bold); sub.Bounds = new Rectangle(344, 108, 280, 170); sub.Font = new Font("Segoe UI", 11f); note.Bounds = new Rectangle(344, 286, 280, 60); note.ForeColor = Color.FromArgb(240, 150, 110);
+        Controls.Add(top); Controls.Add(big); Controls.Add(sub); Controls.Add(note); Controls.Add(view);
+        Btn(back, "Voltar um passo", 24, delegate { Go(step > 0 ? step - 1 : -1); }); Btn(skip, "Pular este", 164, delegate { if (step >= 0) { Map.Remove(Key()); Go(step + 1); } }); Btn(stop, "Cancelar", 486, delegate { Close(); });
+        tm.Tick += delegate { Tick(); }; tm.Start(); FormClosed += delegate { tm.Dispose(); }; Go(-1);
+    }
+    string Key() { return Passo[step].Split('|')[0]; }
+    void Go(int s) {
+        if (s >= Passo.Length) { DialogResult = DialogResult.OK; Close(); return; }
+        step = s; note.Text = ""; wait = true; still = 0; peakAx = -1; peak = 0; back.Visible = skip.Visible = s >= 0;
+        if (s < 0) { dev = null; Map.Clear(); rest = null; view.Ask = ""; view.Down.Clear(); top.Text = "Antes de começar"; big.Text = "Aperte qualquer botão do controle"; sub.Text = "Ligue o controle do N64 por um adaptador USB, ou use um controle no mesmo formato.\n\nDeixe o analógico solto."; }
+        else { var p = Passo[s].Split('|'); view.Ask = p[0]; top.Text = DevName + "   ·   passo " + (s + 1) + " de " + Passo.Length; big.Text = p[1]; sub.Text = (s < 2 ? "" : "Aperte e solte o botão que está piscando.\n\n") + p[2] + (s < 2 ? "" : "\n\nSe o seu controle não tem esse botão, use \"Pular este\"."); }
+        view.Invalidate();
+    }
+    string Used(string b) { foreach (var q in Map) if (q.Value == b || b[0] == 'a' && q.Value[0] == 'a' && q.Value.Split(':')[0] == b.Split(':')[0] && (q.Key.StartsWith("stick") || Math.Sign(Full(q.Value) - Rest(q.Value)) == Math.Sign(Full(b) - Rest(b)))) return q.Key; return null; }
+    static int Rest(string b) { return int.Parse(b.Split(':')[1]); } static int Full(string b) { return int.Parse(b.Split(':')[2]); }
+    void Set(string b) { string k = Key(), u = Used(b); if (u != null && u != k) { string n = u; foreach (var p in Passo) if (p.StartsWith(u + "|")) n = p.Split('|')[1]; note.Text = "Esse já foi usado em \"" + n + "\". Aperte outro, ou volte um passo."; wait = true; still = 0; return; } Map[k] = b; Go(step + 1); }
+    public void Tick() {
+        Joy.Read(); ++tick; view.Blink = tick / 18 % 2 == 0;
+        if (dev == null) { if (tick % 18 == 0) view.Invalidate(); if (Joy.All.Count == 0) { note.Text = "Nenhum controle ligado ao PC ainda."; return; } if (note.Text.StartsWith("Nenhum")) note.Text = "";
+            foreach (var d in Joy.All) { bool any = false; foreach (var b in d.B) any |= b; foreach (var h in d.T) any |= h != 0; if (!any) continue; dev = d; DevGuid = d.Guid; DevName = d.Name; rest = null; Go(0); return; } return; }
+        if (!Joy.All.Contains(dev)) { Go(-1); note.Text = "O controle foi desligado. Ligue de novo e recomece."; return; }
+        bool held = false; foreach (var b in dev.B) held |= b; foreach (var h in dev.T) held |= h != 0;
+        if (rest == null) { if (held) { still = 0; return; } if (++still > 12) { rest = (short[])dev.A.Clone(); still = 0; wait = false; } return; }
+        int far = -1, by = 0; for (int i = 0; i < dev.NA; ++i) { int v = Math.Abs(dev.A[i] - rest[i]); if (v > by) { by = v; far = i; } }
+        float sx = Map.ContainsKey("stick_right") ? Joy.Val(dev, Map["stick_right"]) : 0, sy = Map.ContainsKey("stick_up") ? Joy.Val(dev, Map["stick_up"]) : 0; if (step == 0 && far >= 0 && by > 2500) sx = Math.Min(1, by / 26000f); if (step == 1 && far >= 0 && by > 2500) sy = Math.Min(1, by / 26000f); view.SX = sx; view.SY = sy;
+        view.Down.Clear(); foreach (var q in Map) if (!q.Key.StartsWith("stick") && Joy.Val(dev, q.Value) > .5f) view.Down.Add(q.Key); view.Invalidate();
+        if (wait) { if (held || by > 9000) still = 0; else if (++still > 5) wait = false; return; }
+        if (step < 2) {   /* guarda o ponto mais longe e fecha quando o analogico volta */
+            if (far >= 0 && by > 9000 && (peakAx < 0 || far == peakAx)) { peakAx = far; if (Math.Abs(dev.A[far] - rest[far]) > Math.Abs(peak)) peak = dev.A[far] - rest[far]; }
+            if (peakAx >= 0 && by < 5000) { string b = "a" + peakAx + ":" + rest[peakAx] + ":" + (rest[peakAx] + peak); peakAx = -1; peak = 0; Set(b); } return; }
+        for (int i = 0; i < dev.NB; ++i) if (dev.B[i]) { Set("b" + i); return; }
+        for (int i = 0; i < dev.NH; ++i) foreach (int m in new[] { 1, 2, 4, 8 }) if (dev.T[i] == m) { Set("h" + i + ":" + m); return; }
+        for (int i = 0; i < dev.NA; ++i) { int v = dev.A[i] - rest[i]; if (Math.Abs(v) < 16000) continue; string s = "a" + i + ":"; bool stick = false; foreach (var q in Map) if (q.Key.StartsWith("stick") && q.Value.StartsWith(s)) stick = true; if (!stick) { Set(s + rest[i] + ":" + (v > 0 ? 32767 : -32768)); return; } }
     }
 }
 /* caixa de escolha desenhada por inteiro: a do Windows deixava a borda branca quebrada. A roda do mouse rola a pagina, sem trocar a escolha */
@@ -57,7 +165,7 @@ class Lista : ComboBox {
     protected override void WndProc(ref Message m) { if (m.Msg == 0x20A && !DroppedDown) { for (Control c = Parent; c != null; c = c.Parent) if (c is ScrollableControl && ((ScrollableControl)c).VerticalScroll.Visible) { SendMessage(c.Handle, m.Msg, m.WParam, m.LParam); return; } return; } base.WndProc(ref m); }
 }
 class Launcher : Form {
-    const string GFX = @"patches\cv64_graphics.ini", THR = @"patches\cv64_threading.ini", AUD = @"patches\cv64_audio.ini", HOST = @"mods\host.ini", CAM = @"mods\free_camera\mod.ini", MAP = CAM;
+    const int ORIG = 8; const string GFX = @"patches\cv64_graphics.ini", THR = @"patches\cv64_threading.ini", AUD = @"patches\cv64_audio.ini", HOST = @"mods\host.ini", CAM = @"mods\free_camera\mod.ini", MAP = CAM;
     static readonly Color Back = Color.FromArgb(18, 14, 16), Panel1 = Color.FromArgb(30, 23, 26), Gold = Color.FromArgb(214, 176, 92), Txt = Color.FromArgb(232, 224, 212), Dim = Color.FromArgb(158, 146, 138), Red = Color.FromArgb(140, 24, 28);
     readonly Panel body = new Panel(); readonly Label status = new Label(); readonly Button play = new Button();
     readonly List<Button> tabs = new List<Button>(); readonly ToolTip tip = new ToolTip(); FlowLayoutPanel cur; Gpu gpu; int current;
@@ -109,7 +217,7 @@ class Launcher : Form {
         Pick("Idioma dos textos", "Falas, placas, itens e menus.", new[] { "Português (Brasil)=1", "Original (inglês)=0" }, "1", P(@"mods\translation_ptbr\mod.ini", "Mod", "Enabled"));
         Check("Pular cenas sozinho", "Desligado: aperte Enter (Start no controle) para pular quando quiser.", "1", "0", false, P(@"mods\skip_cutscenes\mod.ini", "Skip", "auto_skip"));
         Check("Remover as lentidões do N64", "Mantém o jogo no ritmo certo em cenas pesadas.", "1", "0", true, P(@"mods\overclock\mod.ini", "Mod", "Enabled"));
-        Pick("Armas secundárias", "Quais você pode escolher com Tab ou 5 a 8. Nas encontradas, ficar com 0 cristais faz perder a que está em uso.", new[] { "Só as já encontradas=0", "Todas desde o início=1", "Uma por vez, como no original=2" }, "0", P(CAM, "Aim", "subweapon_choice"));
+        Pick("Armas secundárias", "Troca com Tab ou 5 a 8. Sem cristais, perde a que está em uso.", new[] { "Só as já encontradas=0", "Todas desde o início=1", "Uma por vez, como no original=2" }, "0", P(CAM, "Aim", "subweapon_choice"));
         Head("Tela do jogo");
         Pick("Tutorial", "Avisos curtos, cada um na hora em que é útil.", new[] { "Desligado=0", "Só em jogo novo=1", "Sempre que abrir o jogo=2" }, "1", P(MAP, "Tutorial", "enabled"));
         Check("Minimapa", "Mapa redondo no canto. Tecla M liga e desliga na hora.", "1", "0", true, P(MAP, "MiniMap", "enabled"));
@@ -154,6 +262,51 @@ class Launcher : Form {
         Check("Sincronizar com o monitor", "Movimento mais liso em telas de 60 Hz.", "true", "false", true, P(GFX, "Quality", "vsync"));
         Check("Vídeo em outra thread", "Só ligue se faltar desempenho: pode travar ao fechar.", "true", "false", false, P(THR, "Threading", "enable_async_graphics"), P(GFX, "Performance", "threaded_video"));
     }
+    /* ---- ORIGINAL MODE ---- */
+    static bool Orig { get { return Ini.Get(HOST, "Original", "enabled", "0") == "1"; } }
+    void SetOrig(bool on) { Save(on ? "1" : "0", P(HOST, "Original", "enabled")); OrigLook(); int y = -cur.AutoScrollPosition.Y; BeginInvoke(new Action(delegate { Show(current); cur.AutoScrollPosition = new Point(0, y); Say((on ? "ORIGINAL MODE ligado: o jogo abre como no Nintendo 64." : "ORIGINAL MODE desligado: as melhorias voltam como você deixou.") + (Running() ? " Feche e abra o jogo." : ""), false); })); }
+    void OrigLook() { bool o = Orig; play.Text = o ? "Jogar original" : "Jogar"; play.Font = new Font("Georgia", o ? 12.5f : 15f, FontStyle.Bold); if (tabs.Count > ORIG) tabs[ORIG].Text = o ? "ORIGINAL MODE  ●" : "ORIGINAL MODE"; }
+    /* nas outras paginas, com o modo ligado */
+    void OrigNote() {
+        if (!Orig) return; var r = new Panel { Width = 590, Height = 44, BackColor = Color.FromArgb(70, 40, 34), Margin = new Padding(0, 4, 0, 4) };
+        r.Controls.Add(new Label { Text = "ORIGINAL MODE ligado: o que está aqui fica guardado e só vale quando você desligar.", ForeColor = Txt, Font = new Font("Segoe UI", 9f), Bounds = new Rectangle(12, 4, 430, 36), TextAlign = ContentAlignment.MiddleLeft });
+        var b = new Button { Text = "Desligar", FlatStyle = FlatStyle.Flat, Bounds = new Rectangle(464, 8, 112, 28), ForeColor = Gold, BackColor = Back }; b.Click += delegate { SetOrig(false); }; r.Controls.Add(b); cur.Controls.Add(r); }
+    N64View n64; Label n64Stat; string n64Was = "";
+    void OriginalPage() {
+        Head("ORIGINAL MODE"); bool on = Orig;
+        var b = new Button { Text = on ? "Ligado" : "Desligado", FlatStyle = FlatStyle.Flat, Size = new Size(130, 32), BackColor = on ? Red : Back, ForeColor = on ? Color.White : Dim, Font = new Font("Segoe UI", 10f, FontStyle.Bold) }; b.FlatAppearance.BorderColor = on ? Gold : Dim; b.Click += delegate { SetOrig(!Orig); };
+        Row("Jogar como no Nintendo 64", "Desliga as melhorias. Ao desmarcar, elas voltam como você salvou.", b);
+        Head("Opcionais");
+        Check("Tradução para português", "Desligado: textos originais em inglês.", "1", "0", true, P(HOST, "Original", "translation"));
+        Check("Texturas em HD", "Aparecem melhor com a resolução em 3x ou mais.", "1", "0", false, P(HOST, "Original", "hd_textures"));
+        Pick("Resolução", "Nitidez da imagem do jogo.", new[] { "Original (240p)=1", "2x (480p)=2", "3x (720p)=3", "4x (960p)=4", "5x (1200p)=5", "6x (1440p)=6", "8x (1920p)=8" }, "1", P(HOST, "Original", "resolution"));
+        Pick("Tirar o serrilhado", "Para sumir de vez, use também a resolução em 3x ou mais.", new[] { "Desligado=0", "FXAA=1", "MSAA 2x=2", "MSAA 4x=4", "MSAA 8x=8" }, "0", P(HOST, "Original", "antialias"));
+        Pick("Formato da tela", "4:3 deixa faixas pretas nos lados, como era a imagem da TV.", new[] { "4:3, como na TV=0", "Esticar na tela toda=1", "Widescreen verdadeiro=2" }, "0", P(HOST, "Original", "shape"));
+        Head("Controle do Nintendo 64"); string guid = Ini.Get(HOST, "N64", "guid", ""), nm = Ini.Get(HOST, "N64", "name", "");
+        var go = new Button { Text = guid == "" ? "Configurar" : "Refazer", FlatStyle = FlatStyle.Flat, Size = new Size(130, 30), ForeColor = Gold, BackColor = Back }; go.Click += delegate { Guide(); };
+        var rw = Row(guid == "" ? "Configurar passo a passo" : nm, guid == "" ? "Com adaptador USB ou controle compatível. Um botão por vez." : "", go); n64Stat = (Label)rw.Controls[1];
+        n64 = new N64View { Size = new Size(590, 246), BackColor = Panel1, Table = true, Margin = new Padding(0, 0, 0, 6) }; cur.Controls.Add(n64); n64Was = "";
+        Slide("Zona morta", "Aumente se o personagem anda sozinho com o analógico solto.", 0, 40, 1, "0", 8, P(HOST, "N64", "deadzone"), "%", 1);
+        Slide("Sensibilidade do analógico", "Aumente se um analógico gasto não chega a correr.", 50, 150, 5, "0", 100, P(HOST, "N64", "sensitivity"), "%", 1);
+        if (guid != "") { var x = new Button { Text = "Apagar", FlatStyle = FlatStyle.Flat, Size = new Size(130, 30), ForeColor = Gold, BackColor = Back }; x.Click += delegate { foreach (var q in new[] { "guid", "name", "stick_right", "stick_up" }) Ini.Set(HOST, "N64", q, ""); foreach (var q in N64.Btn) Ini.Set(HOST, "N64", q.Split('|')[0], ""); Later("Configuração do controle apagada."); }; Row("Apagar a configuração", "O jogo volta a usar o controle comum.", x); }
+        N64Step();
+    }
+    void Guide() {
+        if (Running()) { Say("Feche o jogo antes de configurar o controle.", true); return; }
+        Pad.Stop(); using (var g = new Guia()) if (g.ShowDialog(this) == DialogResult.OK) SaveGuide(g); else Say("Configuração cancelada. Nada mudou.", false);
+    }
+    void SaveGuide(Guia g) { bool ok = Ini.Set(HOST, "N64", "guid", g.DevGuid) & Ini.Set(HOST, "N64", "name", g.DevName); var ks = new List<string> { "stick_right", "stick_up" }; foreach (var q in N64.Btn) ks.Add(q.Split('|')[0]); foreach (var k in ks) ok &= Ini.Set(HOST, "N64", k, g.Map.ContainsKey(k) ? g.Map[k] : ""); if (ok) Later("Controle configurado. Teste no desenho."); else Say("Não consegui gravar " + HOST, true); }
+    /* o desenho ao vivo: o controle do guia ou, sem ele, um controle comum nos lugares mais parecidos */
+    static readonly string[] Comum = { "a=a", "x=b", "b=c_down", "y=c_left", "lt=z", "rt=r", "rb=r", "lb=l", "up=d_up", "down=d_down", "left=d_left", "right=d_right" };
+    void N64Step() {
+        if (n64 == null || n64.IsDisposed) return; string guid = Ini.Get(HOST, "N64", "guid", ""), st; n64.Down.Clear(); n64.SX = n64.SY = 0; if (padBusy) { st = "Com o jogo aberto, o controle é só dele."; Joy.Stop(); }
+        else { Joy.Read(); var d = guid == "" ? null : Joy.All.Find(q => q.Guid == guid);
+            if (d != null) { st = "Conectado. Aperte os botões para testar."; foreach (var q in N64.Btn) { var k = q.Split('|')[0]; if (Joy.Val(d, Ini.Get(HOST, "N64", k, "")) > .5f) n64.Down.Add(k); } n64.SX = Joy.Val(d, Ini.Get(HOST, "N64", "stick_right", "")); n64.SY = Joy.Val(d, Ini.Get(HOST, "N64", "stick_up", "")); }
+            else { st = guid != "" ? "Desconectado. Ligue o controle para testar." : Pad.Kind > 0 ? "Sem guia, o controle de " + Marca3[Pad.Kind] + " funciona nos lugares mais parecidos." : "Com adaptador USB ou controle compatível. Um botão por vez.";
+                if (Pad.Kind > 0) { foreach (var q in Comum) { var p = q.Split('='); if (Pad.Down.Contains(p[0])) n64.Down.Add(p[1]); } if (Pad.Start) n64.Down.Add("start"); if (Pad.Ax[2] > 16000) n64.Down.Add("c_right"); if (Pad.Ax[2] < -16000) n64.Down.Add("c_left"); if (Pad.Ax[3] > 16000) n64.Down.Add("c_down"); if (Pad.Ax[3] < -16000) n64.Down.Add("c_up"); n64.SX = Pad.Ax[0] / 32767f; n64.SY = -Pad.Ax[1] / 32767f; } } }
+        int dz, sn; if (!int.TryParse(Ini.Get(HOST, "N64", "deadzone", "8"), out dz)) dz = 8; if (!int.TryParse(Ini.Get(HOST, "N64", "sensitivity", "100"), out sn)) sn = 100; float vx = n64.SX, vy = n64.SY; N64.Stick(ref vx, ref vy, dz / 100.0, sn / 100.0); n64.SX = vx; n64.SY = vy;
+        if (n64Stat.Text != st) n64Stat.Text = st; string now = string.Join(" ", n64.Down) + (int)(n64.SX * 40) + "," + (int)(n64.SY * 40); if (now != n64Was) { n64Was = now; n64.Invalidate(); }
+    }
     void Sound() { Head("Som"); Slide("Volume", "Muda na hora, até com o jogo aberto.", 0, 1, 0.05, "0.00", 1, P(AUD, "Volume", "master"), "%", 100); }
     void Seal(string file, string title, string text, string link) {
         var r = new Panel { Size = new Size(590, 190), BackColor = Panel1, Margin = new Padding(0, 0, 0, 10) };
@@ -194,7 +347,7 @@ class Launcher : Form {
     /* controller: one button per action, mods\\host.ini [Pad]. Same places on every controller, only the names change */
     static readonly string[] PadBtn = { "a=X  /  A  /  B", "b=Círculo  /  B  /  A", "x=Quadrado  /  X  /  Y", "y=Triângulo  /  Y  /  X", "lb=L1  /  LB  /  L", "rb=R1  /  RB  /  R", "lt=L2  /  LT  /  ZL", "rt=R2  /  RT  /  ZR", "l3=L3 (apertar analógico)", "r3=R3 (apertar analógico)", "up=Direcional para cima", "down=Direcional para baixo", "left=Direcional esquerda", "right=Direcional direita", "back=Touchpad  /  View  /  −", "none=Nenhum" };
     static readonly string[] PadAct = { "jump|a|Pular|Na mira, com uma direção, esquiva.", "crouch|b|Abaixar|Andando, desliza.", "attack|rt|Atacar|Chicote do Reinhardt, magia da Carrie. Com a mira, atira.", "short_attack|x|Ataque curto|Golpe de perto. Pode dividir o botão com Pegar e usar.", "aim|lt|Mira precisa|Segure. Câmera sobre o ombro.",
-        "subweapon|rb|Arma secundária|Arremessa a arma em uso.", "weapon_prev|none|Arma anterior|Troca a arma secundária.", "weapon_next|up|Próxima arma|Troca a arma secundária.", "walk|lb|Andar devagar|Segure. Não cai de beiradas.", "run|l3|Correr|Um clique andando; para ao soltar o analógico.", "use|x|Pegar e usar|Itens, portas e alavancas. Vem antes do ataque curto.",
+        "subweapon|rb|Arma secundária|Arremessa a arma em uso.", "weapon_prev|none|Arma anterior|Troca a arma secundária.", "weapon_next|up|Próxima arma|Troca a arma secundária.", "walk|lb|Andar devagar|Segure. Não cai; na beira, o botão de usar desce.", "run|l3|Correr|Um clique andando; para ao soltar o analógico.", "use|x|Pegar e usar|Itens, portas e alavancas. Vem antes do ataque curto.",
         "lock|r3|Travar no inimigo|Trava e solta. O analógico direito também troca de alvo.", "target_prev|left|Adversário anterior|Com um inimigo travado.", "target_next|right|Próximo adversário|Com um inimigo travado.", "special|y|Especial|Com a barra cheia e o personagem parado.", "camera_style|down|Trocar a câmera|3D livre, Normal, Ação e Batalha.", "map|l3|Minimapa|Mostra e esconde. No botão de correr, só com o personagem parado.", "shoulder|none|Trocar de ombro|Durante a mira." };
     static bool Share(string a, string b) { return a == "use" && b == "short_attack" || a == "run" && b == "map"; }   /* pairs that may live on one button */
     readonly Dictionary<string, Panel> padRows = new Dictionary<string, Panel>(); readonly Label padSide = new Label(); readonly System.Windows.Forms.Timer padTimer = new System.Windows.Forms.Timer { Interval = 40 }; int padKind, padTick; bool padBusy; string padWas = "";
@@ -202,7 +355,7 @@ class Launcher : Form {
     /* so o nome do controle ligado; sem controle, os tres */
     static string PadName(string t) { var q = t.Split(new[] { " / " }, StringSplitOptions.None); return Pad.Kind > 0 && q.Length == 3 ? q[Pad.Kind - 1].Trim() : t; }
     void PadStep() {
-        if (padTick++ % 25 == 0) padBusy = Running(); if (padBusy) Pad.Stop(); else Pad.Read();   /* com o jogo aberto, o controle e so dele */
+        if (!Enabled) return; if (padTick++ % 25 == 0) padBusy = Running(); if (padBusy) Pad.Stop(); else Pad.Read(); if (current == ORIG) N64Step(); else Joy.Stop();   /* com o jogo aberto, o controle e so dele */
         if (Pad.Kind != padKind) { padKind = Pad.Kind; padWas = ""; if (current == 5 && !IsDropped(cur)) { int y = -cur.AutoScrollPosition.Y; Show(5); cur.AutoScrollPosition = new Point(0, y); } PadSide(); }
         if (current != 5) return; string now = string.Join(" ", Pad.Down); if (now == padWas) return; padWas = now; Panel first = null;
         foreach (var a in PadAct) { var f = a.Split('|'); Panel r; if (!padRows.TryGetValue(f[0], out r) || r.IsDisposed) continue; bool d = Pad.Down.Contains(Ini.Get(HOST, "Pad", f[0], f[1]).ToLowerInvariant()); r.BackColor = d ? Color.FromArgb(92, 30, 30) : Panel1; r.Controls[0].ForeColor = d ? Gold : Txt; if (d && first == null) first = r; }
@@ -238,7 +391,7 @@ class Launcher : Form {
         Check("Mostrar os botões nos menus", "Nos cantos de baixo: mover, selecionar e voltar.", "1", "0", true, P(HOST, "Input", "menu_keys"));
         Pick("Desenho dos botões", "Automático segue o que você usou por último: teclado ou controle.", new[] { "Automático=0", "PlayStation=1", "Xbox=2", "Switch=3", "Teclado e mouse=4" }, "0", P(HOST, "Input", "button_icons"));
         Head("Teclas");
-        foreach (var s in new[] { "A, S, D, W=Andar", "Shift=Correr", "Ctrl esquerdo=Andar devagar, sem cair de beiradas", "Espaço=Pulo; na mira, com uma direção, esquiva", "C=Abaixar e deslizar", "Botão esquerdo do mouse=Atacar", "Botão direito do mouse=Mira precisa (sobre o ombro)", "Q=Travar no inimigo e soltar", "Roda do mouse=Troca o inimigo travado", "1=Câmera 3D livre", "2, 3, 4=Câmeras originais: Normal, Ação, Batalha", "V=Passar para o próximo estilo de câmera", "E=Pegar itens e usar", "F=Arma secundária", "R=Ataque curto", "Tab=Alternar entre as armas secundárias", "5, 6, 7, 8=Faca, machado, cruz, água benta", "Print Screen=Salva a imagem do jogo na pasta capturas", "Botão do meio=Troca o ombro", "Enter=Inventário e pausa; nos menus, selecionar", "Enter, na cutscene=Pular a cena", "Espaço=Nos menus, também seleciona", "Esc=Nos menus, voltar", "G=Especial, com o personagem parado", "M=Minimapa", "Alt + Enter=Tela cheia" }) {
+        foreach (var s in new[] { "A, S, D, W=Andar", "Shift=Correr", "Ctrl esquerdo=Andar devagar, sem cair; na beira, E desce", "Espaço=Pulo; na mira, com uma direção, esquiva", "C=Abaixar e deslizar", "Botão esquerdo do mouse=Atacar", "Botão direito do mouse=Mira precisa (sobre o ombro)", "Q=Travar no inimigo e soltar", "Roda do mouse=Troca o inimigo travado", "1=Câmera 3D livre", "2, 3, 4=Câmeras originais: Normal, Ação, Batalha", "V=Passar para o próximo estilo de câmera", "E=Pegar itens e usar", "F=Arma secundária", "R=Ataque curto", "Tab=Alternar entre as armas secundárias", "5, 6, 7, 8=Faca, machado, cruz, água benta", "Print Screen=Salva a imagem do jogo na pasta capturas", "Botão do meio=Troca o ombro", "Enter=Inventário e pausa; nos menus, selecionar", "Enter, na cutscene=Pular a cena", "Espaço=Nos menus, também seleciona", "Esc=Nos menus, voltar", "G=Especial, com o personagem parado", "M=Minimapa", "Alt + Enter=Tela cheia" }) {
             int e = s.IndexOf('='); Row(s.Substring(e + 1), "", new Label { Text = s.Substring(0, e), ForeColor = Gold, Size = new Size(190, 22), TextAlign = ContentAlignment.MiddleRight });
         }
     }
@@ -269,26 +422,28 @@ class Launcher : Form {
     void Show(int i) {
         current = i; body.SuspendLayout(); foreach (Control c in body.Controls) c.Dispose(); body.Controls.Clear();
         cur = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(16, 6, 0, 10) }; cur.SuspendLayout();
-        new Action[] { General, Video, Sound, CameraPage, Keys, PadPage, Cheats, Credits }[i](); cur.ResumeLayout(); body.Controls.Add(cur); body.ResumeLayout();
-        for (int k = 0; k < tabs.Count; ++k) { tabs[k].ForeColor = k == i ? Gold : Dim; tabs[k].BackColor = k == i ? Panel1 : Back; }
+        if (i != ORIG && i != 2 && i != 7) OrigNote(); new Action[] { General, Video, Sound, CameraPage, Keys, PadPage, Cheats, Credits, OriginalPage }[i](); cur.ResumeLayout(); body.Controls.Add(cur); body.ResumeLayout();
+        for (int k = 0; k < tabs.Count; ++k) { tabs[k].ForeColor = k == i || k == ORIG && Orig ? Gold : Dim; tabs[k].BackColor = k == i ? Panel1 : Back; }
     }
     Launcher(int page) {
         Text = "Castlevania 64 REMIX"; BackColor = Back; ForeColor = Txt; Font = new Font("Segoe UI", 9f); ClientSize = new Size(830, 600); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; StartPosition = FormStartPosition.CenterScreen;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
         gpu = FindGpu(); var side = new Panel { Bounds = new Rectangle(0, 0, 190, 600) };
         side.Controls.Add(new Label { Text = "Castlevania", ForeColor = Gold, Font = new Font("Georgia", 18f, FontStyle.Bold), Bounds = new Rectangle(14, 18, 176, 34) });
-        string[] names = { "Jogo", "Vídeo", "Som", "Câmera e mira", "Teclas", "Controle", "Cheats", "Créditos" };
-        for (int i = 0; i < names.Length; ++i) { int k = i; var b = new Button { Text = names[i], TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 0, 0), FlatStyle = FlatStyle.Flat, Bounds = new Rectangle(0, 76 + i * 44, 190, 42), Font = new Font("Segoe UI", 11f) }; b.FlatAppearance.BorderSize = 0; b.Click += delegate { Show(k); }; tabs.Add(b); side.Controls.Add(b); }
+        string[] names = { "Jogo", "Vídeo", "Som", "Câmera e mira", "Teclas", "Controle", "Cheats", "Créditos", "ORIGINAL MODE" };
+        for (int i = 0; i < names.Length; ++i) { int k = i; var b = new Button { Text = names[i], TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(12, 0, 0, 0), FlatStyle = FlatStyle.Flat, Bounds = new Rectangle(0, 76 + (i == ORIG ? 7 : i == 7 ? 8 : i) * 44, 190, 42), Font = new Font("Segoe UI", i == ORIG ? 10f : 11f, i == ORIG ? FontStyle.Bold : FontStyle.Regular) }; b.FlatAppearance.BorderSize = 0; b.Click += delegate { Show(k); }; tabs.Add(b); side.Controls.Add(b); }
         play.Text = "Jogar"; play.FlatStyle = FlatStyle.Flat; play.BackColor = Red; play.ForeColor = Color.White; play.FlatAppearance.BorderColor = Gold; play.Font = new Font("Georgia", 15f, FontStyle.Bold); play.Bounds = new Rectangle(16, 530, 158, 52); play.Click += delegate { Play(); };
-        padSide.Bounds = new Rectangle(18, 502, 168, 20); padSide.Font = new Font("Segoe UI", 9f); PadSide(); side.Controls.Add(padSide); padTimer.Tick += delegate { PadStep(); }; padTimer.Start(); FormClosed += delegate { padTimer.Dispose(); Pad.Stop(); };
+        padSide.Bounds = new Rectangle(18, 502, 168, 20); padSide.Font = new Font("Segoe UI", 9f); PadSide(); side.Controls.Add(padSide); padTimer.Tick += delegate { PadStep(); }; padTimer.Start(); FormClosed += delegate { padTimer.Dispose(); Joy.Stop(); Pad.Stop(); };
         side.Controls.Add(play); Controls.Add(side); body.Bounds = new Rectangle(190, 0, 640, 566); Controls.Add(body); status.Bounds = new Rectangle(206, 570, 600, 22); status.ForeColor = Dim; status.Text = "Tudo é salvo na hora."; Controls.Add(status);
-        AcceptButton = play; Show(page);
+        AcceptButton = play; OrigLook(); Show(page);
     }
     [DllImport("user32")] static extern bool SetProcessDPIAware();
     [STAThread] static void Main(string[] a) {
         SetProcessDPIAware(); Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
         if (!File.Exists(Ini.PathOf("CV64_Recomp.exe"))) { MessageBox.Show("Coloque este programa na pasta do jogo, junto do CV64_Recomp.exe.", "Castlevania 64"); return; }
-        if (a.Length == 2 && a[0] == "-capture") { for (int i = 0; i < 8; ++i) using (var f = new Launcher(i)) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-3000, 0); f.ShowInTaskbar = false; f.Show(); Application.DoEvents(); using (var m = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(m, new Rectangle(0, 0, f.Width, f.Height)); m.Save(Path.Combine(a[1], "launcher" + i + ".png")); } f.Close(); } return; }
+        if (a.Length == 2 && a[0] == "-capture") { for (int i = 0; i < 9; ++i) using (var f = new Launcher(i)) { f.StartPosition = FormStartPosition.Manual; f.Location = new Point(-3000, 0); f.ShowInTaskbar = false; f.Show(); Application.DoEvents(); using (var m = new Bitmap(f.Width, f.Height)) { f.DrawToBitmap(m, new Rectangle(0, 0, f.Width, f.Height)); m.Save(Path.Combine(a[1], "launcher" + i + ".png")); } f.Close(); } return; }
+        /* o PC desligou enquanto o ORIGINAL MODE abria: os ajustes de video do jogador voltam do guardado */
+        try { string k = Ini.PathOf(@"mods\video_remix.ini"); if (File.Exists(k) && !Running()) { File.Copy(k, Ini.PathOf(GFX), true); File.Delete(k); } } catch (Exception) { }
         Application.Run(new Launcher(0));
     }
 }
