@@ -40,7 +40,7 @@ Não precisa instalar mais nada: emulador e bibliotecas já vêm no pacote.
 
 ### Passo a passo
 
-1. **Baixe o instalador.** Em **Releases**, à direita desta página, baixe o `Castlevania64_REMIX.zip` (cerca de 580 MB, com as texturas HD) e **extraia o arquivo inteiro** para uma pasta. Depois abra o `Instalar.exe`, que precisa ficar ao lado do `Dados.zip`.
+1. **Baixe o instalador.** Em **Releases**, à direita desta página, baixe o `Castlevania64_REMIX_v1.1.zip` (cerca de 580 MB, com as texturas HD) e **extraia o arquivo inteiro** para uma pasta. Depois abra o `Instalar.exe`, que precisa ficar ao lado do `Dados.zip`.
 2. **Abra o arquivo.** Ele não tem assinatura digital, então o Windows pode mostrar uma tela azul de aviso. Clique em **Mais informações** e depois em **Executar assim mesmo**.
 3. **Escolha a sua ROM.** Clique em **Procurar** no campo da ROM. Se ela estiver em um `.zip`, extraia antes. O instalador confere o arquivo e avisa se for outra versão, outro jogo ou uma ROM alterada.
 4. **Escolha a pasta.** Qualquer uma, menos `Arquivos de Programas` e `Windows`, porque o jogo grava configurações na própria pasta. Ela precisa de 750 MB livres.

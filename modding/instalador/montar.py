@@ -60,7 +60,7 @@ with zipfile.ZipFile(zp, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as z:
     for k in sorted(P): z.writestr(k, P[k])
     z.writestr(HD, hd, compress_type=zipfile.ZIP_STORED)
 REL = SAIDA + '/publicar_em_Releases'; os.makedirs(REL, exist_ok=True); inst = os.path.join(TMP, 'Instalar.exe'); '--mesmo-instalador' in sys.argv and os.path.exists(inst) or csc(inst, r'/resource:assets\toca_do_tatu.png,tatu', r'/resource:assets\logo_64_remix.png,arte')
-fim = REL + '/Castlevania64_REMIX.zip'                                         # instalador pequeno + dados a vista, num .zip so
+fim = REL + '/Castlevania64_REMIX_v1.1.zip'                                         # instalador pequeno + dados a vista, num .zip so
 with zipfile.ZipFile(fim, 'w', zipfile.ZIP_STORED) as z:
     for a, n in ((inst, 'Instalar.exe'), (zp, 'Dados.zip')): z.write(a, 'Castlevania 64 REMIX/' + n)
 print('arquivos %d, pacote %.1f MB' % (len(P) + 1, os.path.getsize(fim) / 1048576))
